@@ -471,10 +471,10 @@ pub fn running_timer(conn: &Connection) -> rusqlite::Result<Option<Entry>> {
 }
 
 /// Every entry that counts, in no order, with the number of its row.
-pub fn rows_that_count(conn: &Connection) -> rusqlite::Result<Vec<(i64, Entry)>> {
+pub fn rows_that_count(conn: &Connection) -> rusqlite::Result<Vec<(i64, Arc<Entry>)>> {
     // SQLite takes three times as long if it has to give them in order.
     conn.prepare_cached(&format!("SELECT {ENTRY_COLUMNS}, rowid FROM entries WHERE hidden = 0"))?
-        .query_map([], |row| Ok((row.get(18)?, entry_from(row)?)))?
+        .query_map([], |row| Ok((row.get(18)?, Arc::new(entry_from(row)?))))?
         .collect()
 }
 

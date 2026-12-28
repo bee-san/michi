@@ -143,13 +143,17 @@ impl Store {
             let ours = old.ours + changes.rows;
             State { ours, ..old } == state
         });
-        (kept.last_log, kept.titles) = (old.last_log, old.titles);
         if named_all {
             kept.known = old.known.filter(|_| !changes.known);
             kept.entries = match old.entries {
                 Some(entries) if !changes.entries.is_empty() => self.read_again(entries, &changes.entries)?,
                 entries => entries,
             };
+        }
+        // If all entries are read again, those from before go first: together they
+        // would need twice the memory, just after a large import.
+        if kept.entries.is_some() {
+            (kept.last_log, kept.titles) = (old.last_log, old.titles);
         }
         Ok(true)
     }
@@ -188,8 +192,7 @@ impl Store {
         }
         let mut kept = self.kept.borrow_mut();
         if kept.entries.is_none() {
-            let entries = db::rows_that_count(&self.conn)?;
-            kept.entries = Some(entries.into_iter().map(|(row, entry)| (row, Arc::new(entry))).collect());
+            kept.entries = Some(db::rows_that_count(&self.conn)?);
         }
         let entries = kept.entries.iter().flatten().map(|(_, entry)| entry.clone()).collect();
         let read = Read::new(&self.conn, entries)?;

@@ -7,8 +7,8 @@ ExecStart=%h/.local/bin/michi serve
 EnvironmentFile=-%h/.config/michi.env
 Restart=always
 RestartSec=5
-# One pool of memory for all threads. Otherwise each keeps one of its own, and
-# with twelve thousand entries that came to 250 MB, in place of 40.
+# One pool of memory for all threads. Otherwise each keeps one of its own, which
+# is more than Michi needs after a large import.
 Environment=MALLOC_ARENA_MAX=1
 # Reading Anki's whole history is what needs most.
 MemoryMax=384M

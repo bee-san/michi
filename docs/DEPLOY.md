@@ -48,7 +48,7 @@ curl http://127.0.0.1:27800/health
 
 `loginctl enable-linger` keeps it running while you aren't logged in. The settings are in `~/.config/michi.env`; restart Michi after a change. If something is wrong, `journalctl --user -u michi -n 50` says what.
 
-The service may use 384 MB of memory. It needs about 50 MB, and up to about 245 MB for a moment while it reads a large Anki collection.
+The service may use 384 MB of memory. It needs about 60 MB, and up to about 245 MB for a moment while it reads a large Anki collection.
 
 If Michi gets Anki's collection over SSH, it runs `ssh` without its configuration files. So the host has to be in `known_hosts`, and `MICHI_ANKI_SSH` needs the real name or address.
 

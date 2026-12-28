@@ -500,7 +500,7 @@ impl Log {
     /// Reads the log and adds it up. A call that has a [`crate::kept::Store`]
     /// asks that for it, which does so only if something has changed.
     pub fn read(conn: &Connection, now: DateTime<Utc>) -> anyhow::Result<Self> {
-        let entries = db::rows_that_count(conn)?.into_iter().map(|(_, entry)| Arc::new(entry));
+        let entries = db::rows_that_count(conn)?.into_iter().map(|(_, entry)| entry);
         Ok(Self::of(Arc::new(Read::new(conn, entries.collect())?), now))
     }
 
