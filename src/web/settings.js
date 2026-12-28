@@ -6,8 +6,8 @@ import { note, sign, swatch } from "./parts.js";
 import { COLOURS, deleteLines, editActivity, revokeDevice } from "./dialogs.js";
 import { askToMove, place, zoneField } from "./timezone.js";
 
-const NAMES = { anki: "Anki", gsm: "GameSentenceMiner", telly: "Telly", lfg: "LearnFromGames", gromit: "Gromit Reader", tidepool: "Tidepool" };
-const FILES = { gsm: "gsm.db", telly: "telly-log.sqlite", lfg: "its database", gromit: "reading-log.sqlite", tidepool: "tidepool.db" };
+const NAMES = { anki: "Anki", gsm: "GameSentenceMiner", telly: "Telly", lfg: "LearnFromGames", bsm: "Blood Sentence Miner", gromit: "Gromit Reader", tidepool: "Tidepool" };
+const FILES = { gsm: "gsm.db", telly: "telly-log.sqlite", lfg: "its database", bsm: "bsm.db", gromit: "reading-log.sqlite", tidepool: "tidepool.db" };
 
 /** Does something, and says so if it can't. */
 const attempt = async (act, reload) => {

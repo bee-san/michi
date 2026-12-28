@@ -28,6 +28,7 @@ fn app(source: Source) -> &'static str {
         Source::Gsm => "GameSentenceMiner",
         Source::Telly => "Telly",
         Source::Lfg => "LearnFromGames",
+        Source::Bsm => "Blood Sentence Miner",
         Source::Gromit => "Gromit Reader",
         Source::Toggl => "Toggl",
         Source::Added => "added by hand",
@@ -609,7 +610,7 @@ pub fn data_sources(
         "sources": sources,
         "devices": devices,
         "notes": ["Michi looks for new Anki reviews by itself every 15 minutes, once the user has synced Anki. \
-                   Telly, LearnFromGames and Tidepool send by themselves if that is switched on in their settings. \
+                   Telly, LearnFromGames, Blood Sentence Miner and Tidepool send by themselves if that is switched on in their settings. \
                    Any app’s file can be uploaded on Michi’s Settings page.",
                   "“devices” are only those with a token, mostly bots. Apps send without one."],
     }))

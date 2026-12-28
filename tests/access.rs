@@ -88,6 +88,7 @@ fn every_call() -> Vec<(Method, &'static str)> {
         (Method::POST, "/timer/start"),
         (Method::POST, "/timer/stop"),
         (Method::POST, "/ingest/telly"),
+        (Method::POST, "/ingest/bsm"),
         (Method::GET, "/ingest/status"),
         (Method::GET, "/nothing/here"),
     ]

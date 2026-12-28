@@ -16,7 +16,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 use crate::apps::records::Works;
-use crate::apps::{gsm, lfg};
+use crate::apps::{bsm, gsm, lfg};
 use crate::days::Calendar;
 use crate::db;
 use crate::error::{Error, Result};
@@ -442,7 +442,7 @@ pub struct Upload {
 impl Upload {
     pub fn read(dictionary: &Path, batch: &Batch, before: Before) -> Result<Self> {
         let Payload::File(file) = &batch.payload else {
-            return Err(Error::field("file", "Nothing was sent. Send gsm.db or lfg.db."));
+            return Err(Error::field("file", "Nothing was sent. Send gsm.db, lfg.db or bsm.db."));
         };
         let source = source_of(file)?;
         // An upload that can't count anything has to say so.
@@ -454,6 +454,7 @@ impl Upload {
         let mut problems = Vec::new();
         let (works, names) = match source {
             IngestSource::Gsm => gsm::words(batch, &mut reading, &mut problems)?,
+            IngestSource::Bsm => bsm::words(batch, &mut reading, &mut problems)?,
             _ => lfg::words(batch, &mut reading, &mut problems)?,
         };
         Ok(Self { source, reading, works, names, problems })
@@ -497,22 +498,24 @@ pub fn no_dictionary() -> Error {
     )
 }
 
-/// Which app a file is from. Both have `game_lines` and `games`.
+/// Which app a file is from. All three have `game_lines` and `games`.
 fn source_of(file: &Path) -> Result<IngestSource> {
     let conn = crate::apps::tables::open_file(file).map_err(crate::apps::tables::broken)?;
-    let has = |column: &str| -> Result<bool> {
-        conn.prepare("SELECT 1 FROM pragma_table_info('game_lines') WHERE name = ?1")
-            .and_then(|mut statement| statement.exists([column]))
+    let has = |table: &str, column: &str| -> Result<bool> {
+        conn.prepare("SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2")
+            .and_then(|mut statement| statement.exists([table, column]))
             .map_err(crate::apps::tables::broken)
     };
-    if has("screenshot_in_anki")? {
+    if has("game_lines", "screenshot_in_anki")? {
         Ok(IngestSource::Gsm)
-    } else if has("line_text")? {
+    } else if has("games", "title_original")? {
+        Ok(IngestSource::Bsm)
+    } else if has("game_lines", "line_text")? {
         Ok(IngestSource::Lfg)
     } else {
         Err(Error::field(
             "file",
-            "This file has no lines of text in it. Send gsm.db from GameSentenceMiner, or lfg.db from LearnFromGames.",
+            "This file has no lines of text in it. Send gsm.db from GameSentenceMiner, lfg.db from LearnFromGames, or bsm.db from Blood Sentence Miner.",
         ))
     }
 }

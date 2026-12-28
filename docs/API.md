@@ -168,7 +168,7 @@ curl "$MICHI/api/v1/health"
   "version": "0.1.0",
   "db": {
     "ok": true,
-    "schema": 16
+    "schema": 17
   }
 }
 ```
@@ -1401,7 +1401,7 @@ Decks that are left out are in none of these numbers. [INGEST.md](INGEST.md#a-de
 | `new`, `learning`, `young`, `mature` | Where the cards that are in use now stood at the end of the row. A card is mature once it comes back after 21 days or more |
 | `suspended` | Suspended cards. `null` before the first day Michi read the collection, because Anki doesn't keep since when |
 | `known` | Known cards at the end of the row, as `known_cards` in `/stats/series` |
-| `characters`, `cards_mined` | From GameSentenceMiner and LearnFromGames only, the apps that know both |
+| `characters`, `cards_mined` | From GameSentenceMiner, LearnFromGames and Blood Sentence Miner only, the apps that know both |
 | `mined_per_10000` | Cards mined for every 10,000 of these characters. `null` with fewer than 5,000 characters on a day, or 10,000 in anything longer. `mined_trend` goes back as far as `retention_trend`, and needs 20,000 |
 
 To put rows together, add up `due` and `remembered`, or `cards_mined` and `characters`, and divide. Don't average the shares.
@@ -5136,7 +5136,7 @@ curl "$MICHI/api/v1/words" -F file=@lfg.db
 
 ### The text of lines
 
-Michi keeps the text of lines from GameSentenceMiner and LearnFromGames only if `keep_lines` is on in the [settings](#patch-settings). It is off until somebody switches it on. **Whoever can call Michi can then read the lines, and they are in every copy of its database.** [INGEST.md](INGEST.md#the-text-of-lines) has the rules.
+Michi keeps the text of lines from GameSentenceMiner, LearnFromGames and Blood Sentence Miner only if `keep_lines` is on in the [settings](#patch-settings). It is off until somebody switches it on. **Whoever can call Michi can then read the lines, and they are in every copy of its database.** [INGEST.md](INGEST.md#the-text-of-lines) has the rules.
 
 ```sh
 curl -X PATCH "$MICHI/api/v1/settings" \
@@ -5332,7 +5332,7 @@ curl -X PATCH "$MICHI/api/v1/settings" \
 
 ### `POST /ingest/{source}`
 
-`source` is `gsm` (GameSentenceMiner), `telly`, `lfg` (LearnFromGames), `gromit` (Gromit Reader), `tidepool` or `anki`. Michi reads [Anki](#post-ingestanki) by itself. [INGEST.md](INGEST.md) says what is counted for each app.
+`source` is `gsm` (GameSentenceMiner), `telly`, `lfg` (LearnFromGames), `bsm` (Blood Sentence Miner), `gromit` (Gromit Reader), `tidepool` or `anki`. Michi reads [Anki](#post-ingestanki) by itself. [INGEST.md](INGEST.md) says what is counted for each app.
 
 A call sends one of these:
 
@@ -5352,7 +5352,7 @@ The answer:
 | `problems` | A sentence for each row that was left out, at most 50 |
 | `note` | What Michi now has from the app |
 
-- **Words are counted from `line_text`,** for GameSentenceMiner and LearnFromGames, if Michi has a [dictionary](DEPLOY.md#the-dictionary). A row with `chars` in its place adds none, and one can have both. The text is kept only if you [want that](#the-text-of-lines).
+- **Words are counted from `line_text`,** for GameSentenceMiner, LearnFromGames and Blood Sentence Miner, if Michi has a [dictionary](DEPLOY.md#the-dictionary). A row with `chars` in its place adds none, and one can have both. The text is kept only if you [want that](#the-text-of-lines).
 - **A line that comes again with another text** takes the place of the old one, if that was kept. One that LearnFromGames sends with `interface_text` 1 loses its text.
 - **Kanji are counted from `line_text` too,** without a dictionary. An app that sends `chars` can send `kanji` next to it: the kanji of the line in any order, each as often as it is there, such as `"夏海青"`. That is best sorted, so that it says nothing about the line.
 - **Sending something twice adds nothing.** Each entry has a `source_key`, such as `telly:episode:12@1797617700000`.
@@ -5485,6 +5485,47 @@ curl "$MICHI/api/v1/ingest/lfg" \
 }
 ```
 
+#### Blood Sentence Miner
+
+```sh
+curl "$MICHI/api/v1/ingest/bsm" -F file=@bsm.db
+```
+
+```json 200
+{
+  "added": 2,
+  "updated": 0,
+  "skipped": 0,
+  "problems": [],
+  "note": "2 entries on 1 day, the last one on 2026-12-18. 36 characters and 2 cards mined."
+}
+```
+
+| Table | Fields |
+|---|---|
+| `game_lines` | `id`, `timestamp` (Unix seconds), `line_text` or `chars`, `game_id`, `game_name`. `note_ids` if the app has it |
+| `games` | `id`, `title_original` |
+| `cards` | `id`, `line_id`, `state`, `created_at` (Unix milliseconds). `game_id` if the line isn't sent |
+
+```sh
+curl "$MICHI/api/v1/ingest/bsm" \
+  -H 'Content-Type: application/json' -d '{"rows": [
+    {"id": "b6", "timestamp": 1797616800.0, "line_text": "夏の海は、とても青いね。", "game_id": "q", "game_name": "Quest"},
+    {"id": "b7", "timestamp": 1797616806.0, "line_text": "夏の海は、とても青いね。", "game_id": "q", "game_name": "Quest"},
+    {"table": "cards", "id": 4, "line_id": "b7", "state": "added", "created_at": 1797616809000}
+  ]}'
+```
+
+```json 200
+{
+  "added": 1,
+  "updated": 1,
+  "skipped": 1,
+  "problems": [],
+  "note": "3 entries on 1 day, the last one on 2026-12-18. 56 characters and 3 cards mined."
+}
+```
+
 #### Gromit Reader
 
 ```sh
@@ -5587,11 +5628,11 @@ curl "$MICHI/api/v1/ingest/status"
     {
       "source": "gsm",
       "status": "ok",
-      "checked_at": "2026-12-26T13:46:26+00:00",
+      "checked_at": "2026-12-28T12:07:07+00:00",
       "detail": "7 entries on 3 days, the last one on 2026-12-18. 230 characters and 4 cards mined.",
       "last_run": {
-        "started_at": "2026-12-26T13:46:26+00:00",
-        "finished_at": "2026-12-26T13:46:26+00:00",
+        "started_at": "2026-12-28T12:07:07+00:00",
+        "finished_at": "2026-12-28T12:07:07+00:00",
         "added": 1,
         "updated": 0,
         "skipped": 6,
@@ -5602,11 +5643,11 @@ curl "$MICHI/api/v1/ingest/status"
     {
       "source": "telly",
       "status": "ok",
-      "checked_at": "2026-12-26T13:46:26+00:00",
+      "checked_at": "2026-12-28T12:07:07+00:00",
       "detail": "5 entries on 2 days, the last one on 2026-12-18. 12,800 characters and 4 cards mined.",
       "last_run": {
-        "started_at": "2026-12-26T13:46:26+00:00",
-        "finished_at": "2026-12-26T13:46:26+00:00",
+        "started_at": "2026-12-28T12:07:06+00:00",
+        "finished_at": "2026-12-28T12:07:07+00:00",
         "added": 1,
         "updated": 0,
         "skipped": 4,
@@ -5617,11 +5658,11 @@ curl "$MICHI/api/v1/ingest/status"
     {
       "source": "lfg",
       "status": "ok",
-      "checked_at": "2026-12-26T13:46:27+00:00",
+      "checked_at": "2026-12-28T12:07:07+00:00",
       "detail": "3 entries on 1 day, the last one on 2026-12-18. 50 characters and 3 cards mined.",
       "last_run": {
-        "started_at": "2026-12-26T13:46:27+00:00",
-        "finished_at": "2026-12-26T13:46:27+00:00",
+        "started_at": "2026-12-28T12:07:07+00:00",
+        "finished_at": "2026-12-28T12:07:07+00:00",
         "added": 1,
         "updated": 1,
         "skipped": 1,
@@ -5632,11 +5673,11 @@ curl "$MICHI/api/v1/ingest/status"
     {
       "source": "gromit",
       "status": "ok",
-      "checked_at": "2026-12-26T13:46:27+00:00",
+      "checked_at": "2026-12-28T12:07:07+00:00",
       "detail": "5 entries on 2 days, the last one on 2026-12-18. 1,940 characters and 0 cards mined.",
       "last_run": {
-        "started_at": "2026-12-26T13:46:27+00:00",
-        "finished_at": "2026-12-26T13:46:27+00:00",
+        "started_at": "2026-12-28T12:07:07+00:00",
+        "finished_at": "2026-12-28T12:07:07+00:00",
         "added": 1,
         "updated": 0,
         "skipped": 4,
@@ -5647,11 +5688,26 @@ curl "$MICHI/api/v1/ingest/status"
     {
       "source": "tidepool",
       "status": "ok",
-      "checked_at": "2026-12-26T13:46:27+00:00",
+      "checked_at": "2026-12-28T12:07:07+00:00",
       "detail": "7 entries, the last one on 2026-12-18. 390 characters of subtitles.",
       "last_run": {
-        "started_at": "2026-12-26T13:46:27+00:00",
-        "finished_at": "2026-12-26T13:46:27+00:00",
+        "started_at": "2026-12-28T12:07:07+00:00",
+        "finished_at": "2026-12-28T12:07:07+00:00",
+        "added": 1,
+        "updated": 1,
+        "skipped": 1,
+        "ok": true,
+        "error": null
+      }
+    },
+    {
+      "source": "bsm",
+      "status": "ok",
+      "checked_at": "2026-12-28T12:07:07+00:00",
+      "detail": "3 entries on 1 day, the last one on 2026-12-18. 56 characters and 3 cards mined.",
+      "last_run": {
+        "started_at": "2026-12-28T12:07:07+00:00",
+        "finished_at": "2026-12-28T12:07:07+00:00",
         "added": 1,
         "updated": 1,
         "skipped": 1,

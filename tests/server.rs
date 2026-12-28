@@ -40,7 +40,7 @@ async fn health_says_the_version_and_that_the_database_works() {
         assert_eq!((status, kind.as_str()), (StatusCode::OK, "application/json"));
         assert_eq!(
             serde_json::from_slice::<Value>(&body).unwrap(),
-            json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION"), "db": { "ok": true, "schema": 16 } })
+            json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION"), "db": { "ok": true, "schema": 17 } })
         );
     }
 }

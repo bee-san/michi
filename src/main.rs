@@ -64,15 +64,15 @@ enum Command {
     Anki(Anki),
     /// Read another app's data file
     Ingest {
-        /// gsm, telly, lfg, gromit or tidepool
+        /// gsm, telly, lfg, bsm, gromit or tidepool
         #[arg(value_parser = app)]
         source: IngestSource,
         /// Its SQLite file. If there is one that ends in -wal next to it, that is read too
         file: PathBuf,
     },
-    /// Count the words in a file of GameSentenceMiner or LearnFromGames, and leave the log as it is
+    /// Count the words in a file of GameSentenceMiner, LearnFromGames or Blood Sentence Miner, and leave the log as it is
     Words {
-        /// gsm.db or lfg.db
+        /// gsm.db, lfg.db or bsm.db
         file: PathBuf,
     },
 }
@@ -82,7 +82,7 @@ fn app(name: &str) -> Result<IngestSource, String> {
     match IngestSource::parse(name) {
         Some(IngestSource::Anki) => Err("Anki is read with: michi anki sync".into()),
         Some(source) => Ok(source),
-        None => Err("Use gsm, telly, lfg, gromit or tidepool".into()),
+        None => Err("Use gsm, telly, lfg, bsm, gromit or tidepool".into()),
     }
 }
 

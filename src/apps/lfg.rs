@@ -187,7 +187,7 @@ const START_PACE: i64 = 18_750;
 ///
 /// Lines that were skipped through, three or more long ones in a row under a
 /// second each, lose their characters.
-fn credits(lines: &mut [Record]) -> Vec<Credit> {
+pub(super) fn credits(lines: &mut [Record]) -> Vec<Credit> {
     let mut paces: HashMap<&str, i64> = HashMap::new();
     let mut times = Vec::with_capacity(lines.len());
     for (index, line) in lines.iter().enumerate() {

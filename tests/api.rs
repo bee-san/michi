@@ -878,7 +878,7 @@ async fn sources_without_a_reader_say_so_and_leave_no_run() {
     let mut site = Site::new();
     // As it was before there were any.
     site.app.readers = |_| None;
-    for source in ["telly", "lfg", "gsm", "gromit", "tidepool"] {
+    for source in ["telly", "lfg", "gsm", "bsm", "gromit", "tidepool"] {
         let (status, json) = site.post(&format!("/ingest/{source}"), json!({ "rows": [] })).await;
         assert_eq!(status, 501, "{source}: {json}");
         assert!(json["error"].as_str().unwrap().contains(source), "{json}");
@@ -887,7 +887,7 @@ async fn sources_without_a_reader_say_so_and_leave_no_run() {
     assert_eq!(status, 404);
     assert!(json["error"].as_str().unwrap().contains("telly"), "{json}");
     let status = site.get("/ingest/status").await;
-    let expected: Vec<_> = ["anki", "gsm", "telly", "lfg", "gromit", "tidepool"]
+    let expected: Vec<_> = ["anki", "gsm", "telly", "lfg", "gromit", "tidepool", "bsm"]
         .map(|source| {
             // Nobody has said where Anki's collection is, and that is what to do next.
             let detail = (source == "anki").then_some(
@@ -1051,6 +1051,34 @@ async fn a_run_that_fails_leaves_a_note_and_nothing_else() {
 
     assert_eq!(site.post("/ingest/telly", json!({ "rows": 5 })).await.1["field"], "rows");
     assert_eq!(site.post("/ingest/telly", json!({ "row": [] })).await.1["field"], "row");
+}
+
+#[tokio::test]
+async fn blood_sentence_miner_rows_add_a_session_and_its_cards() {
+    let site = Site::new();
+    let rows = json!([
+        { "id": "b1", "timestamp": 1797609600, "line_text": "夏の海は、とても青いね。", "game_id": "q", "game_name": "Quest" },
+        { "id": "b2", "timestamp": 1797609605, "line_text": "夏の海は、とても青いね。", "game_id": "q", "game_name": "Quest", "note_ids": "[\"501\"]" },
+        { "table": "cards", "id": 1, "line_id": "b2", "state": "added", "created_at": 1797609608000_i64 }
+    ]);
+    let (status, json) = site.post("/ingest/bsm", json!({ "rows": rows })).await;
+    assert_eq!((status, &json["added"]), (200, &json!(1)), "{json}");
+    let day = site.get("/days/2026-12-18").await;
+    let entry = &day["entries"][0];
+    assert_eq!(
+        (
+            &entry["activity"],
+            &entry["title"],
+            &entry["seconds"],
+            &entry["characters"],
+            &entry["lines"],
+            &entry["cards_mined"]
+        ),
+        (&json!("Visual novels"), &json!("Quest"), &json!(5), &json!(20), &json!(2), &json!(1))
+    );
+    let status = site.get("/ingest/status").await;
+    let bsm = status["sources"].as_array().unwrap().iter().find(|row| row["source"] == "bsm").unwrap();
+    assert_eq!((&bsm["status"], &bsm["last_run"]["added"]), (&json!("ok"), &json!(1)));
 }
 
 #[tokio::test]
