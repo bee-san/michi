@@ -94,9 +94,11 @@ impl Looks {
                 Ok((row.get(0)?, Sum { answers, cards, seconds, due, remembered, ..Sum::default() }))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        // Of the apps, these two know both. Telly's characters are heard, and
+        // Of the apps, these know both. Telly's characters are heard, and
         // Gromit Reader doesn't make cards.
-        for share in log.shares().filter(|share| matches!(share.entry.source, Source::Gsm | Source::Lfg)) {
+        for share in
+            log.shares().filter(|share| matches!(share.entry.source, Source::Gsm | Source::Lfg | Source::Bsm))
+        {
             let day = days.entry(share.day).or_default();
             day.characters += share.characters;
             day.mined += share.cards_mined;

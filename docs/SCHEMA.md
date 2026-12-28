@@ -78,7 +78,7 @@ The one log of Japanese time, from every source.
 | `utc_offset_min` | Minutes ahead of UTC where you were: 60 in a British summer |
 | `seconds` | The time that counts. Less than the length when a source leaves out time away. Empty only while a timer runs |
 | `chars`, `lines`, `cards_mined` | Characters read, lines read and Anki cards made. 0 if the source doesn't say |
-| `source` | What made the data: `auto` (Tidepool's window rules), `anki`, `gsm`, `telly`, `lfg`, `gromit`, `toggl`, `added` (by hand) or `timer` |
+| `source` | What made the data: `auto` (Tidepool's window rules), `anki`, `gsm`, `telly`, `lfg`, `bsm`, `gromit`, `toggl`, `added` (by hand) or `timer` |
 | `via` | The app that passed it on, `tidepool`. Empty when the source sent it itself |
 | `device_id` | The device whose token sent it. Empty if it came without one, as from most apps |
 | `detail` | Anything else the source knows, a JSON object |
@@ -260,7 +260,7 @@ What could be a title when it isn't sure, with a small picture. `marked` says wh
 
 ### `ingest_sources`
 
-The apps data comes from: `anki`, `gsm`, `telly`, `lfg`, `gromit` and `tidepool`. All six are there from the start, so Settings can show one that has never sent anything.
+The apps data comes from: `anki`, `gsm`, `telly`, `lfg`, `gromit`, `tidepool` and `bsm`. All seven are there from the start, so Settings can show one that has never sent anything.
 
 | Column | Meaning |
 |---|---|

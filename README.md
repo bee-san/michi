@@ -46,6 +46,7 @@ Made for Linux. macOS and Windows aren't tested.
 | [Anki](https://apps.ankiweb.net) | Reviews, the time they took, known cards, the words and kanji on cards | Michi reads a copy of the collection every 15 minutes. It never writes to it |
 | [GameSentenceMiner](https://github.com/bpwhelan/GameSentenceMiner) | Lines with their text, time and game, cards made, covers | Upload its file in Settings |
 | [LearnFromGames](https://github.com/bee-san/LearnFromGames) | Lines with their time and game, cards made. The text only if you switch that on there | By itself, once Michi's address is in its settings |
+| Blood Sentence Miner (not released yet) | Lines with their text, time and game, cards made | By itself, the same way |
 | [Telly](https://github.com/bee-san/telly) | Episodes, how long they played, characters in the subtitles, cards made | By itself, the same way |
 | [Gromit Reader](https://github.com/bee-san/gromit-reader) | Pages, the time on each, characters, the title | Upload its file in Settings |
 | Tidepool (not released yet) | Time by activity from the windows on a PC, with their titles | By itself, the same way |
@@ -90,7 +91,7 @@ The titles and covers are invented, and so is the log.
 |---|---|
 | `michi serve` | Runs the site and the API |
 | `michi anki sync` | Reads Anki now. `michi anki decks`, `skip` and `count` choose the decks |
-| `michi ingest telly FILE` | Reads the file of an app: `gsm`, `telly`, `lfg`, `gromit` or `tidepool` |
+| `michi ingest telly FILE` | Reads the file of an app: `gsm`, `telly`, `lfg`, `bsm`, `gromit` or `tidepool` |
 | `michi words gsm.db` | Counts the words in a file again, and leaves the log as it is |
 | `michi token add "Study bot"` | Makes a token for a bot. `token list` and `token revoke` do the rest |
 

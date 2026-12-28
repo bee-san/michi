@@ -71,6 +71,7 @@ FILES = {
     "telly": (4, "4 entries on 2 days, the last one on 2026-12-18. 9,300 characters and 3 cards mined."),
     "gsm": (6, "6 entries on 3 days, the last one on 2026-12-18. 210 characters and 3 cards mined."),
     "lfg": (2, "2 entries on 1 day, the last one on 2026-12-18. 30 characters and 2 cards mined."),
+    "bsm": (2, "2 entries on 1 day, the last one on 2026-12-18. 36 characters and 2 cards mined."),
     "gromit": (4, "4 entries on 2 days, the last one on 2026-12-18. 1,530 characters and 0 cards mined."),
     "tidepool": (8, "6 entries, the last one on 2026-12-18. 250 characters of subtitles."),
 }
@@ -84,8 +85,8 @@ DAYS = {
     "2026-12-16": (0, 0, 4, {"anki"}),
     "2026-12-17": (3600 + 1000 + 50 + 200 + 50, 0, 2, {"anki", "gromit", "gsm", "telly", "tidepool"}),
     "2026-12-18": (
-        3700 + 1000 + 100 + 30 + 1330 + 200, 7, 2,
-        {"added", "anki", "auto", "gromit", "gsm", "lfg", "telly", "tidepool", "toggl"},
+        3700 + 1000 + 100 + 30 + 36 + 1330 + 200, 9, 2,
+        {"added", "anki", "auto", "bsm", "gromit", "gsm", "lfg", "telly", "tidepool", "toggl"},
     ),
 }
 

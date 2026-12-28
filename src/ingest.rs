@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 use serde_json::Value;
 use tempfile::TempPath;
 
-use crate::apps::{gromit, gsm, lfg, telly, tidepool};
+use crate::apps::{bsm, gromit, gsm, lfg, telly, tidepool};
 use crate::entries::{self, Outcome};
 use crate::error;
 use crate::model::{Entry, IngestSource, new_id, utc_text};
@@ -61,6 +61,7 @@ pub fn reader(source: IngestSource) -> Option<Reader> {
         IngestSource::Lfg => Some(lfg::read),
         IngestSource::Gromit => Some(gromit::read),
         IngestSource::Tidepool => Some(tidepool::read),
+        IngestSource::Bsm => Some(bsm::read),
     }
 }
 

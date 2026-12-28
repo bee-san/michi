@@ -105,7 +105,7 @@ fn migrations_make_every_table_and_running_them_again_changes_nothing() {
     let path = dir.path().join("new/folder/michi.db");
 
     let conn = db::open(&path).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     assert_eq!(
         tables(&conn),
         [
@@ -237,7 +237,7 @@ fn a_deeper_look_at_anki_changes_no_number_from_before() {
     conn.execute_batch("PRAGMA user_version = 9").unwrap();
     let before = dump(&conn);
     db::prepare(&mut conn).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     let mut after = dump(&conn);
     after.retain(|line| {
         !ANKI_CARDS
@@ -259,7 +259,7 @@ fn counting_words_changes_nothing_from_before() {
     conn.execute_batch("PRAGMA user_version = 10").unwrap();
     let before = dump(&conn);
     db::prepare(&mut conn).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     let mut after = dump(&conn);
     after.retain(|line| {
         !WORDS.iter().chain(&KANJI).chain(&PLANS).chain(&OF_LINES).any(|name| line.contains(name))
@@ -275,7 +275,7 @@ fn plans_and_rest_days_change_nothing_from_before() {
     conn.execute_batch("PRAGMA user_version = 12").unwrap();
     let before = dump(&conn);
     db::prepare(&mut conn).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     let mut after = dump(&conn);
     after.retain(|line| {
         !PLANS.iter().chain(&OF_LINES).chain(&["word_counts"]).any(|name| line.contains(name))
@@ -319,7 +319,7 @@ fn kanji_change_nothing_from_before() {
     conn.execute_batch("PRAGMA user_version = 11").unwrap();
     let before = dump(&conn);
     db::prepare(&mut conn).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     let mut after = dump(&conn);
     after.retain(|line| !KANJI.iter().chain(&PLANS).chain(&OF_LINES).any(|name| line.contains(name)));
     // The words have a column more, and nothing in it.
@@ -392,7 +392,7 @@ fn the_tables_for_covers_come_to_a_database_from_before_and_change_nothing_else(
     .unwrap();
     let before = dump(&conn);
     db::prepare(&mut conn).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     let mut after = dump(&conn);
     after.retain(|line| {
         let new = ["covers", "title_facts", "title_suggestions"]
@@ -436,7 +436,7 @@ fn jiten_can_be_a_source_and_every_cover_from_before_stays() {
     assert!(conn.execute("UPDATE title_facts SET source = 'jiten' WHERE source = 'vndb'", []).is_err());
 
     db::prepare(&mut conn).unwrap();
-    assert_eq!(db::schema_version(&conn).unwrap(), 16);
+    assert_eq!(db::schema_version(&conn).unwrap(), 17);
     // What migrations 8 and 9 add has tests of its own.
     without_fixes(&conn);
     conn.execute_batch("ALTER TABLE covers DROP COLUMN colours").unwrap();

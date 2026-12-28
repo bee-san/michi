@@ -62,6 +62,8 @@ words! {
         Telly = "telly",
         /// LearnFromGames.
         Lfg = "lfg",
+        /// Blood Sentence Miner.
+        Bsm = "bsm",
         /// Gromit Reader.
         Gromit = "gromit",
         Toggl = "toggl",
@@ -80,6 +82,7 @@ words! {
         Lfg = "lfg",
         Gromit = "gromit",
         Tidepool = "tidepool",
+        Bsm = "bsm",
     }
 }
 

@@ -670,8 +670,9 @@ async fn text_from_other_apps_stays_one_short_value() {
 async fn sources_say_when_they_last_sent_something() {
     let site = Site::new();
     let answer = site.call("data_sources", json!({})).await;
-    assert_eq!(answer["sources"].as_array().unwrap().len(), 6);
+    assert_eq!(answer["sources"].as_array().unwrap().len(), 7);
     assert_eq!(answer["sources"][5]["app"], "Tidepool");
+    assert_eq!(answer["sources"][6]["app"], "Blood Sentence Miner");
     assert_eq!(answer["sources"][0]["last_time"], "has never sent anything");
     assert_eq!(answer["devices"][0], json!({ "name": "Study bot", "last_called": "2026-12-18 20:00" }));
     assert!(!answer.to_string().contains("michi_"));

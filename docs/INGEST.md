@@ -5,7 +5,7 @@ How Michi gets the data of each app, and what its numbers mean. [API.md](API.md)
 | Source | How its data gets here |
 |---|---|
 | [Anki](#anki) | Read from its collection, every 15 minutes, once Michi knows [where that is](#where-it-is) |
-| [Telly](#telly), [GameSentenceMiner](#gamesentenceminer), [LearnFromGames](#learnfromgames), [Gromit Reader](#gromit-reader), [Tidepool](#tidepool) | Telly, LearnFromGames and Tidepool send by themselves once Michi's address is in their settings and sending is switched on; they need no key. For the others, and at any time: [upload the file](#send-a-file-by-hand) |
+| [Telly](#telly), [GameSentenceMiner](#gamesentenceminer), [LearnFromGames](#learnfromgames), [Blood Sentence Miner](#blood-sentence-miner), [Gromit Reader](#gromit-reader), [Tidepool](#tidepool) | Telly, LearnFromGames, Blood Sentence Miner and Tidepool send by themselves once Michi's address is in their settings and sending is switched on; they need no key. For the others, and at any time: [upload the file](#send-a-file-by-hand) |
 
 [Counting once](#counting-once) says what happens when two of them know about the same time.
 
@@ -188,6 +188,7 @@ Michi tries again at every look, and the numbers it has stay until then.
 | `telly` | Telly | `%APPDATA%\Telly\telly-log.sqlite` |
 | `gsm` | GameSentenceMiner | `%APPDATA%\GameSentenceMiner\gsm.db`. If the data folder was moved, GSM shows it in Settings → Data Folder |
 | `lfg` | LearnFromGames (Android) | `lfg.db`, in the zip from Settings → Backup → Back up… Android doesn't let other apps open it where it is |
+| `bsm` | Blood Sentence Miner | `bsm.db` |
 | `gromit` | Gromit Reader | `%APPDATA%\Gromit Reader\reading-log.sqlite`, or the folder in `GROMIT_DATA_DIR` |
 | `tidepool` | Tidepool | `%LOCALAPPDATA%\Tidepool\tidepool.db` |
 
@@ -204,9 +205,10 @@ curl.exe "$MICHI/api/v1/ingest/gsm" -F "file=@$env:APPDATA\GameSentenceMiner\gsm
 curl.exe "$MICHI/api/v1/ingest/gromit" -F "file=@$env:APPDATA\Gromit Reader\reading-log.sqlite"
 curl.exe "$MICHI/api/v1/ingest/tidepool" -F "file=@$env:LOCALAPPDATA\Tidepool\tidepool.db"
 curl.exe "$MICHI/api/v1/ingest/lfg" -F "file=@lfg.db"
+curl.exe "$MICHI/api/v1/ingest/bsm" -F "file=@bsm.db"
 ```
 
-The last one is for the folder where the zip from LearnFromGames was unpacked. These five lines haven't been tried on Windows; the same calls are tested on Linux.
+The last two are for the folder where the zip from LearnFromGames was unpacked, and for the folder with `bsm.db`. These six lines haven't been tried on Windows; the same calls are tested on Linux.
 
 - **Close the app first,** or its newest rows can be missing: they are in a second file that ends in `-wal`. The backups of LearnFromGames and Telly (Settings → Backup and your data → Back up…) are whole, also while the app is open. Telly's zip has `telly-log.sqlite` in it.
 - **Sending the same file again is fine.** Only what is new is added.
@@ -234,6 +236,7 @@ The tables these files need are listed in `src/apps/`, at the top of each app's 
 | Telly | A sitting with an episode | Watching | “Yuru Camp, episode 5” | Time playing, without pauses | Subtitles | From `cards_mined` |
 | GSM | A session of lines | By the game's type, below | The game's title | GSM's own rule | Lines | From the lines |
 | LearnFromGames | A session of lines | Visual novels | The game's title | The app's own rule | Lines | From `cards` |
+| Blood Sentence Miner | A session of lines | Visual novels | The game's title | The same rule as LearnFromGames | Lines | From `cards` |
 | Gromit | A stretch of pages | Reading | The book's title, or the name of its file | Time each page was shown | Pages | None |
 | Tidepool | An entry in its log | The same one | The same | The same | The same | The same |
 
@@ -245,19 +248,20 @@ What GSM calls Manga, Book, Novel or Light Novel is Reading; Anime, Video and Dr
 
 ### Words
 
-Where a line of GameSentenceMiner or LearnFromGames has its text, Michi splits it into words with [Sudachi](https://github.com/WorksApplications/sudachi.rs) and its dictionary. **It keeps the dictionary form, the first day, the title and a count.** The line itself is dropped, unless its text [is to be kept](#the-text-of-lines). To count no line twice, it keeps 63 bits of a hash of the app's ID of each line, which says nothing about the text.
+Where a line of GameSentenceMiner, LearnFromGames or Blood Sentence Miner has its text, Michi splits it into words with [Sudachi](https://github.com/WorksApplications/sudachi.rs) and its dictionary. **It keeps the dictionary form, the first day, the title and a count.** The line itself is dropped, unless its text [is to be kept](#the-text-of-lines). To count no line twice, it keeps 63 bits of a hash of the app's ID of each line, which says nothing about the text.
 
 **Who sends text:**
 
 | From | Text |
 |---|---|
-| A file of either app, uploaded in Settings, on Charts, or with `michi words` | Yes |
+| A file of any of them, uploaded in Settings, on Charts, or with `michi words` | Yes |
 | Rows with `line_text`, from any program | Yes |
 | LearnFromGames, by itself | Only if “Send the text of lines” is on in the app. Else it sends `chars` alone |
+| Blood Sentence Miner, by itself | Yes |
 | Tidepool, for GameSentenceMiner | No |
 | Days that GameSentenceMiner has archived | No, they have none any more |
 
-So without that switch, the words grow when a file is sent.
+So without that switch, the words grow when a file is sent, and from Blood Sentence Miner's lines.
 
 **What counts as a word:** common nouns, verbs, adjectives, na-adjectives and adverbs that are in the dictionary. 食べた is 食べる, and 付ける and つける are one. The longest unit counts: 日本語, not 日本 and 語.
 
@@ -274,11 +278,11 @@ About 4 of 100 are wrong all the same. Most of those are names that are also wor
 
 ### The text of lines
 
-In Settings, **Keep the text of lines** is off until somebody switches it on. Then Michi keeps each line of GameSentenceMiner and LearnFromGames that comes with its text: the app and its ID for the line, the game, the time, and the text. No picture, no sound, no translation. A word on Charts then opens the lines it was in, the lines can be searched, and their words can be counted again when Michi gets better at finding them.
+In Settings, **Keep the text of lines** is off until somebody switches it on. Then Michi keeps each line of GameSentenceMiner, LearnFromGames or Blood Sentence Miner that comes with its text: the app and its ID for the line, the game, the time, and the text. No picture, no sound, no translation. A word on Charts then opens the lines it was in, the lines can be searched, and their words can be counted again when Michi gets better at finding them.
 
 **Who can read them:** anyone who can open this Michi, and anyone who has a copy of its database. The text is in the table `lines` and nowhere else: not in the log of the server, in no message about an error, and not in `/health`.
 
-- **Lines that were counted before get their text when they come again,** and count no second time. So the way to fill it is to switch it on and send `gsm.db` or `lfg.db` once more.
+- **Lines that were counted before get their text when they come again,** and count no second time. So the way to fill it is to switch it on and send `gsm.db`, `lfg.db` or `bsm.db` once more.
 - **A line from both apps is one line.** GameSentenceMiner cleans its copies, so the text from LearnFromGames wins.
 - **A line that comes with another text** takes the place of the old one, in the words and kanji too. If it isn't known which words were counted for the old one (see below), the counts stay.
 - **A line that LearnFromGames takes back** (`interface_text` 1, or practice) loses its text at once, also while the switch is off, and its words are taken out again where they are known. A copy in GameSentenceMiner doesn't bring it back; LearnFromGames can.
@@ -307,7 +311,7 @@ From the same lines, and without a dictionary, Michi counts the kanji. **It keep
 - **Sending a file takes away what was deleted in the app**, from the first row in the file on. What is older stays, so an app that starts over with an empty file takes nothing with it. Rows as JSON never take anything away.
 - **Except for Telly and LearnFromGames**, which can be on a phone and a PC, each with a log of its own. The file of one says nothing about the other, and without a token Michi can't tell them apart. So their file only adds. What was deleted there can be deleted in Michi. With a token, a file takes away what came with the same token, for these two as well.
 - **It doesn't matter whether a row came with a token.** The `source_key` below has no device in it, so an app that had a key and now sends without one makes nothing double.
-- **The `source_key`** is `telly:episode:12@1797617700000` (Telly's number and the start, because the numbers begin again in a new log), `gsm:<game>:<start>`, `lfg:<game>:<start>`, `gromit:<book>#<mode>:<start>` or `tidepool:<Tidepool's key or ID>`. A card with an entry of its own has `telly:card:<note>` or `lfg:card:<id>@<time>`.
+- **The `source_key`** is `telly:episode:12@1797617700000` (Telly's number and the start, because the numbers begin again in a new log), `gsm:<game>:<start>`, `lfg:<game>:<start>`, `bsm:<game>:<start>`, `gromit:<book>#<mode>:<start>` or `tidepool:<Tidepool's key or ID>`. A card with an entry of its own has `telly:card:<note>`, `lfg:card:<id>@<time>` or `bsm:card:<id>@<time>`.
 
 ### Telly
 
@@ -333,6 +337,12 @@ The reading time of a day is what GSM's own statistics show, to the millisecond.
 - Three or more long lines in a row in under a second each were skipped through, and don't count.
 - **Left out:** menus and names (`interface_text`), practice, and other languages than Japanese, with their cards.
 - Cards that were refused or failed don't count, nor does a change to a card that was there before. A card that still waits for AnkiDroid does.
+
+### Blood Sentence Miner
+
+- Its lines are read the way LearnFromGames' are: a line counts until the next one, but at most 2.5 times what it takes at the pace learned over the whole history of that game, and between 2 seconds and 5 minutes. Three or more long lines in a row in under a second each were skipped through, and don't count.
+- **Left out:** cards whose `state` is `failed`, `refused` or `updated`. A card from an old line counts on the day it was made.
+- Cards are counted from `cards`, not from `note_ids` on a line.
 
 ### Gromit Reader
 

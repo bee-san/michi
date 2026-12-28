@@ -180,7 +180,7 @@ pub struct Log {
 fn rank(source: Source) -> u8 {
     match source {
         Source::Timer | Source::Added => 0,
-        Source::Gsm | Source::Gromit | Source::Telly | Source::Lfg => 1,
+        Source::Gsm | Source::Gromit | Source::Telly | Source::Lfg | Source::Bsm => 1,
         Source::Anki => 2,
         Source::Auto | Source::Toggl => 3,
     }
