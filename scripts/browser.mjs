@@ -43,10 +43,11 @@ function findChrome() {
   return found;
 }
 
-/** With `at`, every name leads to that address, whatever DNS says. */
-export async function browser({ at } = {}) {
+/** With `at`, every name leads to that address, whatever DNS says. `options` are more of
+ * Chromium's own. */
+export async function browser({ at, options = [] } = {}) {
   const profile = mkdtempSync(join(tmpdir(), "michi-ui-"));
-  const chrome = spawn(findChrome(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...(at ? [`--host-resolver-rules=MAP * ${at}`] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn(findChrome(), ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, ...(at ? [`--host-resolver-rules=MAP * ${at}`] : []), ...options, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   endWithUs(chrome);
   const { port } = new URL(await line(chrome, "stderr", /ws:\/\/\S+/));
   const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((target) => target.type === "page");

@@ -15,6 +15,10 @@
 //! `--years 8` begins the log eight years earlier, with another novel every four
 //! months: what a page has to carry one day.
 //!
+//! `--save log.db` only writes the made-up log to a file. `--db log.db --friday`
+//! opens it on that Friday, which is quicker than making it once more:
+//! `scripts/bench.mjs` begins again before each press that changes something.
+//!
 //! No other site is asked: what they say about its titles is made up as well.
 //! So are the titles and the covers. None of them is a real work, and a new one
 //! shouldn't be either: look for its name first.
@@ -52,6 +56,12 @@ struct Options {
     cards: bool,
     #[arg(long)]
     db: Option<PathBuf>,
+    /// The copy is a made-up log, so it is the Friday of the demo
+    #[arg(long, requires = "db")]
+    friday: bool,
+    /// Write the made-up log to this new file, and end
+    #[arg(long, conflicts_with_all = ["db", "story"])]
+    save: Option<PathBuf>,
     /// The real dictionary, to count the words of a file. The one of the demo has 30 words
     #[arg(long)]
     dictionary: Option<PathBuf>,
@@ -911,12 +921,16 @@ async fn main() -> anyhow::Result<()> {
         fill_lines(&tx)?;
         tx.commit()?;
     }
+    if let Some(file) = &options.save {
+        conn.execute("VACUUM INTO ?1", [file.to_string_lossy()])?;
+        return Ok(());
+    }
     if let Some(folder) = &options.tokens {
         std::fs::write(folder.join("change.token"), devices::add(&conn, "Demo bot")?)?;
         std::fs::write(folder.join("read.token"), devices::add_read_only(&conn, "Demo reader")?)?;
     }
     let mut app = App::new(conn, "localhost");
-    if options.db.is_none() {
+    if options.db.is_none() || options.friday {
         app.clock = clock;
     }
     app.words = Some(options.dictionary.unwrap_or_else(dictionary::path));
