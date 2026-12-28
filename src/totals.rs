@@ -115,13 +115,12 @@ pub struct Share<'a> {
 }
 
 /// A stretch of time that counts, all of it on one day.
-pub struct Part {
+pub struct Part<'a> {
+    pub entry: &'a Entry,
     pub day: NaiveDate,
     pub from: DateTime<Utc>,
     pub to: DateTime<Utc>,
     pub seconds: f64,
-    /// Only if they were somewhere that the zones table doesn't say.
-    pub offset_min: Option<i32>,
 }
 
 /// Time that counts, from one entry, on one day.
@@ -418,13 +417,13 @@ impl Log {
     }
 
     /// All of the time that counts, in order. It adds up to that of the days.
-    pub fn parts(&self) -> impl Iterator<Item = Part> {
+    pub fn parts(&self) -> impl Iterator<Item = Part<'_>> {
         self.pieces.iter().filter(|piece| piece.seconds > 0.0).map(|piece| Part {
+            entry: &self.entries[piece.entry],
             day: piece.day,
             from: piece.from,
             to: piece.to,
             seconds: piece.seconds,
-            offset_min: own_offset(&self.calendar, &self.entries[piece.entry]),
         })
     }
 

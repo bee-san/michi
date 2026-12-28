@@ -5,15 +5,17 @@
 //! the page, the API and the bots have it then. [`look`] works out from the
 //! whole log when each was reached, and [`update`] notes the new ones.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Timelike, Utc};
+use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, Timelike, Utc};
 use rusqlite::{Connection, params};
 
+use crate::days::week_start;
 use crate::error::{Error, Result};
 use crate::facts::Known;
 use crate::ingest::amount;
-use crate::model::{Activity, utc_text};
+use crate::model::{Activity, Entry, GoalKind, utc_text};
 use crate::titles::{self, Notes, Title};
 use crate::totals::Log;
 use crate::{db, kanji, milestones};
@@ -78,7 +80,36 @@ pub enum Measure {
     AfterBreak,
     /// A title again after so many days without it.
     TitleAgain,
-    NewYearsDay,
+    /// Time on a day of the calendar: the month and the day.
+    On(u32, u32),
+    /// Seasons with time within one calendar year.
+    SeasonsOfYear,
+    /// Time on the day of the year they began on.
+    Anniversary,
+    /// Cards made from what they read or watched.
+    CardsMade,
+    /// Days with one kind of activity.
+    DaysOf(Kind),
+    /// Titles with so many hours or more.
+    TitlesWithHours(i64),
+    /// Different titles with a minute or more in one day.
+    TitlesInDay,
+    /// Days in a row with one title.
+    TitleInARow,
+    /// Titles that were finished.
+    FinishedTitles,
+    /// A title that was finished within a week of its first day.
+    FinishedInAWeek,
+    /// A title that was finished a year or more after its first day.
+    FinishedAfterAYear,
+    /// A visual novel or a book between midnight and 4 in the morning.
+    AfterMidnight,
+    /// Days of one week with something between 12 and 1.
+    Lunches,
+    /// A day that ended on its goal, to the minute.
+    OnTheGoal,
+    /// 111, 222 or 333 cards in one day.
+    SameDigits,
 }
 
 impl Measure {
@@ -95,8 +126,26 @@ impl Measure {
     fn adds_up(self) -> bool {
         matches!(
             self,
-            Self::Hours | Self::HoursOf(_) | Self::Characters | Self::Words | Self::Cards | Self::Days
+            Self::Hours
+                | Self::HoursOf(_)
+                | Self::Characters
+                | Self::Words
+                | Self::Cards
+                | Self::Days
+                | Self::CardsMade
+                | Self::DaysOf(_)
+                | Self::TitlesWithHours(_)
         )
+    }
+
+    /// Whether it is there to earn before the log has anything of it. Any log
+    /// can have a day or an hour, and any title can be finished.
+    fn is_open(self, log: &Log, titles: &[&Title]) -> bool {
+        match self {
+            Self::EarlyMorning | Self::On(..) | Self::Lunches => log.first_day().is_some(),
+            Self::FinishedTitles | Self::FinishedInAWeek | Self::FinishedAfterAYear => !titles.is_empty(),
+            _ => false,
+        }
     }
 }
 
@@ -147,10 +196,11 @@ const fn secret(achievement: Achievement) -> Achievement {
 }
 
 impl Achievement {
-    /// Which step of its kind it is: 1 for the lowest.
+    /// Which step of its kind it is: 1 for the lowest. One with a drawing of
+    /// its own is no step of the others, whatever it counts.
     pub fn step(&self) -> usize {
-        let all = GROUPS.iter().flat_map(|group| group.all);
-        1 + all.filter(|other| other.measure == self.measure && other.target < self.target).count()
+        let of_its_kind = |other: &&Achievement| other.measure == self.measure && other.badge == self.badge;
+        1 + every().filter(of_its_kind).filter(|other| other.target < self.target).count()
     }
 }
 
@@ -160,8 +210,16 @@ pub struct Group {
     pub all: &'static [Achievement],
 }
 
+/// All of the table, in its order.
+fn every() -> impl Iterator<Item = &'static Achievement> {
+    GROUPS.iter().flat_map(|group| group.all)
+}
+
 use Kind::{Anki, Games, Listening, Novels, Reading, Watching};
 use Measure as M;
+
+/// This one counts what they said is finished, so it isn't about one title.
+const SEVEN: &str = "finished:seven";
 
 /// Everything there is to earn.
 #[rustfmt::skip]
@@ -226,23 +284,61 @@ pub static GROUPS: &[Group] = &[
         count("finished:games", "First game finished", ("finished", "Game"), M::FinishedTitle(Games), 1),
         count("title:100", "100 hours in one title", ("hourglass", "100 h"), M::HoursInTitle, 100),
     ] },
+    // The summit is 3,776 m high and Tokyo Skytree 634 m. The Tōkaidō had 53 stations between Edo and Kyoto.
+    Group { key: "japan", name: "Japan by Numbers", all: &[
+        named("japan:fuji", "To the top of Fuji", "3,776 hours of Japanese, one for each metre of the mountain", "fuji", M::Hours, 3_776),
+        named("japan:tower", "Up the tallest tower", "634 days with a visual novel, one for each metre of the tallest tower in Japan", "tower", M::DaysOf(Novels), 634),
+        named("japan:prefectures", "All 47 prefectures", "47 titles with two hours or more, one for each prefecture", "map", M::TitlesWithHours(2), 47),
+        named("japan:kyoto", "The road to Kyoto", "53 days in a row, one for each stop on the old road from Edo", "bridge", M::Streak, 53),
+        named("japan:temples", "The 88 temples", "88 days of listening, one for each temple on the pilgrimage around Shikoku", "pagoda", M::DaysOf(Listening), 88),
+        named("japan:cranes", "A thousand cranes", "1,000 cards made from what you read and watched", "crane", M::CardsMade, 1_000),
+        // With a key like this, it goes with the others when “finished” was a slip.
+        named(SEVEN, "The seven lucky gods", "Seven titles finished, one for each god on the treasure ship", "ship", M::FinishedTitles, 7),
+    ] },
+    Group { key: "year", name: "Through the Year", all: &[
+        named("on:seasons", "Four seasons", "Japanese in spring, summer, autumn, and winter of one year", "leaf", M::SeasonsOfYear, 4),
+        named("on:cat_day", "Cat Day", "Japanese on 22 February, when 2/22 sounds like nyan nyan nyan", "cat", M::On(2, 22), 1),
+        named("on:star_festival", "Star festival", "Japanese on 7 July, when two stars meet across the Milky Way", "stars", M::On(7, 7), 1),
+        secret(named("on:noodle_day", "Noodle Day", "Japanese on 11 November, when 11/11 looks like noodles", "noodles", M::On(11, 11), 1)),
+        secret(named("on:leap_day", "Leap day", "Japanese on 29 February", "frog", M::On(2, 29), 1)),
+    ] },
     Group { key: "moments", name: "Moments", all: &[
         named("moment:long_day", "The long day", "8 hours of Japanese in one day", "clock", M::LongestDay, 8),
         named("moment:early", "Before the birds", "Japanese between 4 and 6 in the morning", "sunrise", M::EarlyMorning, 1),
         named("moment:five_kinds", "Five petals", "Five activities in one day", "blossom", M::KindsInDay, 5),
         secret(named("moment:back", "Welcome back", "Japanese again after 30 days without", "home", M::AfterBreak, 30)),
         secret(named("moment:old_friend", "An old friend", "Back to a title after a year", "heart", M::TitleAgain, 365)),
-        secret(named("moment:new_year", "First of the year", "Japanese on 1 January", "torii", M::NewYearsDay, 1)),
+        secret(named("moment:new_year", "First of the year", "Japanese on 1 January", "torii", M::On(1, 1), 1)),
+        named("moment:lunch", "Lunch break", "Japanese between 12 and 1 at midday on five days of one week", "lunch", M::Lunches, 5),
+        named("moment:hooked", "Can’t put it down", "The same title seven days in a row", "magnet", M::TitleInARow, 7),
+        named("finished:week", "Cover to cover", "A title begun and finished within a week", "covers", M::FinishedInAWeek, 1),
+        named("finished:year", "Good things take time", "A title finished a year or more after you began it", "snail", M::FinishedAfterAYear, 1),
+        secret(named("moment:one_more_line", "Just one more line", "A visual novel or a book after midnight", "moon", M::AfterMidnight, 1)),
+        secret(named("moment:hopping", "Channel hopping", "Four titles in one day", "four", M::TitlesInDay, 4)),
+        secret(named("moment:exactly", "Exactly enough", "A day that ended on its goal, to the minute", "target", M::OnTheGoal, 1)),
+        secret(named("moment:same_digits", "Three of a kind", "Exactly 111, 222, or 333 cards in one day", "dice", M::SameDigits, 1)),
+        secret(named("moment:anniversary", "Still on the road", "Japanese on the anniversary of your first day", "signpost", M::Anniversary, 1)),
     ] },
 ];
+
+/// The keys of all of them, as [`LOOKED_FOR`] has them.
+pub fn keys() -> String {
+    every().map(|achievement| achievement.key).collect::<Vec<_>>().join(" ")
+}
 
 /// Off hides all of it. A missing row means on.
 const SETTING: &str = "achievements";
 /// The day Michi first looked, or looked again after they switched them on.
 /// What was reached before it is no news.
 pub const SINCE: &str = "achievements_since";
+/// The keys Michi looked for the last time. One that a new Michi brings can
+/// have been reached yesterday, and is no news all the same: it wasn't there.
+pub const LOOKED_FOR: &str = "achievements_looked_for";
 /// Neither is what is older than this when Michi finds it, as with milestones.
 const NEWS_DAYS: i64 = 7;
+/// A day that has to be exactly so much is looked at once it has been over for
+/// a day. A phone that sends its last hour in the morning would change it.
+const SETTLED: Days = Days::new(2);
 /// So many are “nearest”.
 const NEAREST: usize = 3;
 
@@ -283,9 +379,10 @@ impl Course {
         Self { steps, now }
     }
 
-    /// The first of several titles that got there.
+    /// The first of several titles that got there. Of two on the same day, the
+    /// one they were at last, which comes first in the list of titles.
     fn of_titles(mut steps: Vec<(NaiveDate, i64, Option<String>)>) -> Self {
-        steps.sort();
+        steps.sort_by_key(|(day, value, _)| (*day, *value));
         let now = steps.iter().map(|(_, value, _)| *value).max().unwrap_or(0);
         Self { steps, now }
     }
@@ -303,19 +400,43 @@ pub struct Reached {
     pub title: Option<String>,
 }
 
+/// The seconds of each day that were between these hours on the clock, where
+/// they were.
+fn on_the_clock(log: &Log, hours: Range<u32>, wanted: impl Fn(&Entry) -> bool) -> BTreeMap<NaiveDate, f64> {
+    let mut days = BTreeMap::new();
+    for part in log.parts().filter(|part| part.day <= log.today && wanted(part.entry)) {
+        // An entry knows how far ahead the clock was. Asking the time zone for
+        // each of them would take longer than all the rest.
+        let on_clock = log.calendar.clock_hours(part.from, part.to, Some(part.entry.utc_offset_min));
+        for (_, share) in on_clock.filter(|(hour, _)| hours.contains(hour)) {
+            *days.entry(part.day).or_default() += part.seconds * share;
+        }
+    }
+    days
+}
+
+/// The titles that achievements are about: “Netflix” or “Manga” is time, but no
+/// title.
+fn real_titles<'t>(from: &Sources<'t>) -> Vec<&'t Title<'t>> {
+    let is_one = |title: &&Title| title.listed && !from.known.is_general(title, from.activities);
+    from.titles.iter().filter(is_one).collect()
+}
+
 /// `None` if there is nothing of the kind in the log: no words, no Anki.
-fn course(conn: &Connection, from: &Sources, measure: Measure) -> anyhow::Result<Option<Course>> {
+fn course(
+    conn: &Connection,
+    from: &Sources,
+    titles: &[&Title],
+    measure: Measure,
+) -> anyhow::Result<Option<Course>> {
     let &Sources { log, activities, .. } = from;
     let days = || log.days().iter().filter(|(day, _)| **day <= log.today).map(|(day, total)| (*day, total));
     let with_time = || days().filter(|(_, total)| total.seconds > 0).map(|(day, _)| day);
-    // “Netflix” or “Manga” is time, but no title.
-    let titles =
-        || from.titles.iter().filter(|title| title.listed && !from.known.is_general(title, activities));
-    let of_kind = |kind: Kind| {
-        titles().filter(move |title| {
-            activities.iter().any(|activity| activity.id == title.activity_id && kind.is(activity))
-        })
-    };
+    let is_of =
+        move |kind: Kind, id: &str| activities.iter().any(|activity| activity.id == id && kind.is(activity));
+    let of_kind = |kind: Kind| titles.iter().filter(move |title| is_of(kind, &title.activity_id));
+    let is_book = |id: &str| is_of(Novels, id) || is_of(Reading, id);
+    let settled = || days().filter(|(day, _)| *day + SETTLED <= log.today);
     let course = match measure {
         M::Hours => Course::sum(days().map(|(day, total)| (day, total.seconds))),
         M::HoursOf(kind) => {
@@ -375,7 +496,7 @@ fn course(conn: &Connection, from: &Sources, measure: Measure) -> anyhow::Result
         }
         M::HoursInTitle => {
             let mut steps = Vec::new();
-            for title in titles() {
+            for title in titles {
                 let mut all = 0;
                 for (day, had) in title.days.iter().filter(|(_, had)| had.seconds > 0) {
                     all += had.seconds;
@@ -400,17 +521,121 @@ fn course(conn: &Connection, from: &Sources, measure: Measure) -> anyhow::Result
         M::AfterBreak => Course::best(breaks(with_time())),
         M::TitleAgain => {
             let mut steps = Vec::new();
-            for title in titles() {
+            for title in titles {
                 let again = breaks(title.days.keys().copied());
                 steps.extend(again.map(|(day, without)| (day, without, Some(title.id.clone()))));
             }
             Course::of_titles(steps)
         }
-        M::NewYearsDay => {
-            Course::best(with_time().filter(|day| (day.month(), day.day()) == (1, 1)).map(|day| (day, 1)))
+        M::On(month, on) => Course::best(
+            with_time().filter(|day| (day.month(), day.day()) == (month, on)).map(|day| (day, 1)),
+        ),
+        M::SeasonsOfYear => {
+            let mut years: BTreeMap<i32, BTreeSet<u32>> = BTreeMap::new();
+            let all = with_time().map(|day| {
+                let seasons = years.entry(day.year()).or_default();
+                // December to February is winter.
+                seasons.insert(day.month() % 12 / 3);
+                (day, seasons.len() as i64)
+            });
+            let steps = Course::best(all).steps;
+            Course { steps, now: years.get(&log.today.year()).map_or(0, |seasons| seasons.len() as i64) }
         }
+        M::Anniversary => {
+            let first = with_time().next();
+            let again = with_time().filter(|day| {
+                first.is_some_and(|first| {
+                    day.year() > first.year() && (day.month(), day.day()) == (first.month(), first.day())
+                })
+            });
+            Course::best(again.map(|day| (day, 1)))
+        }
+        M::CardsMade => Course::sum(days().map(|(day, total)| (day, total.cards_mined))),
+        M::DaysOf(kind) => {
+            let ids: Vec<_> =
+                activities.iter().filter(|activity| kind.is(activity)).map(|activity| &activity.id).collect();
+            let had = days().filter(|(_, total)| ids.iter().any(|id| total.activities.get(*id) > Some(&0)));
+            Course::sum(had.map(|(day, _)| (day, 1)))
+        }
+        M::TitlesWithHours(hours) => {
+            let mut reached: Vec<_> = titles
+                .iter()
+                .filter_map(|title| {
+                    let mut all = 0;
+                    let mut days = title.days.iter();
+                    days.find(|(_, had)| {
+                        all += had.seconds;
+                        all >= hours * 3600
+                    })
+                })
+                .map(|(day, _)| (*day, 1))
+                .collect();
+            reached.sort_unstable();
+            Course::sum(reached.into_iter())
+        }
+        M::TitlesInDay => {
+            let mut found: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+            for (day, _) in titles.iter().flat_map(|title| &title.days).filter(|(_, had)| had.seconds >= 60) {
+                *found.entry(*day).or_default() += 1;
+            }
+            Course::best(found.into_iter())
+        }
+        M::TitleInARow => {
+            let mut steps = Vec::new();
+            for title in titles {
+                let (mut last, mut row, mut most) = (None, 0, 0);
+                for (&day, _) in title.days.iter().filter(|(_, had)| had.seconds > 0) {
+                    let goes_on = last.replace(day).is_some_and(|before| before + Days::new(1) == day);
+                    row = if goes_on { row + 1 } else { 1 };
+                    if row > most {
+                        most = row;
+                        steps.push((day, row, Some(title.id.clone())));
+                    }
+                }
+            }
+            Course::of_titles(steps)
+        }
+        M::FinishedTitles => {
+            let mut finished: Vec<_> = titles.iter().filter_map(|title| title.finished()).collect();
+            finished.sort_unstable();
+            Course::sum(finished.into_iter().map(|day| (day, 1)))
+        }
+        M::FinishedInAWeek | M::FinishedAfterAYear => {
+            let wanted = if measure == M::FinishedInAWeek { 0..=7 } else { 365..=i64::MAX };
+            let found = titles.iter().filter_map(|title| {
+                let (first, _) = title.days.iter().find(|(_, had)| had.has_any())?;
+                let finished = title.finished()?;
+                let took = (finished - *first).num_days();
+                wanted.contains(&took).then(|| (finished, 1, Some(title.id.clone())))
+            });
+            Course::of_titles(found.collect())
+        }
+        M::AfterMidnight => {
+            let late = on_the_clock(log, 0..4, |entry| is_book(&entry.activity_id));
+            Course::best(late.into_iter().filter(|(_, seconds)| *seconds >= 60.0).map(|(day, _)| (day, 1)))
+        }
+        M::Lunches => {
+            let mut weeks: BTreeMap<NaiveDate, i64> = BTreeMap::new();
+            let days = on_the_clock(log, 12..13, |_| true);
+            Course::best(days.into_iter().filter(|(_, seconds)| *seconds >= 60.0).map(|(day, _)| {
+                let week = weeks.entry(week_start(day)).or_default();
+                *week += 1;
+                (day, *week)
+            }))
+        }
+        M::OnTheGoal => {
+            let exact = settled().filter(|(day, total)| {
+                let goal = log.target(GoalKind::DailyMinutes, None, *day);
+                goal.is_some_and(|minutes| total.seconds / 60 == minutes)
+            });
+            Course::best(exact.map(|(day, _)| (day, 1)))
+        }
+        M::SameDigits => Course::best(
+            settled().filter(|(_, total)| [111, 222, 333].contains(&total.cards)).map(|(day, _)| (day, 1)),
+        ),
     };
-    Ok((!course.steps.is_empty()).then_some(course))
+    let is_there = !course.steps.is_empty() || measure.is_open(log, titles);
+    Ok(is_there.then_some(course))
 }
 
 /// Each day after the first, with the days without anything before it.
@@ -444,18 +669,18 @@ pub struct Standing {
 
 /// Every achievement that the log has something for.
 pub fn look(conn: &Connection, from: &Sources) -> anyhow::Result<Vec<Standing>> {
+    let titles = real_titles(from);
     let mut courses: HashMap<Measure, Option<Course>> = HashMap::new();
     let mut found = Vec::new();
-    for achievement in GROUPS.iter().flat_map(|group| group.all) {
+    for achievement in every() {
         let measure = achievement.measure;
         let course = match courses.entry(measure) {
             std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => entry.insert(course(conn, from, measure)?),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(course(conn, from, &titles, measure)?)
+            }
         };
-        // Those about a day or an hour have no source of their own: any log has them.
-        let nothing = Course::default();
-        let open = matches!(measure, M::EarlyMorning) && from.log.first_day().is_some();
-        let Some(course) = course.as_ref().or(open.then_some(&nothing)) else { continue };
+        let Some(course) = course else { continue };
         let target = achievement.target * measure.unit();
         found.push(Standing {
             achievement,
@@ -479,12 +704,17 @@ fn progress(log: &Log, measure: Measure, done: i64, target: i64) -> Option<Progr
         M::Characters => ("character", "characters"),
         M::Words => ("word", "words"),
         M::Kanji => ("kanji", "kanji"),
-        M::Cards | M::KnownCards => ("card", "cards"),
-        M::Streak | M::Days => ("day", "days"),
+        M::Cards | M::KnownCards | M::CardsMade => ("card", "cards"),
+        M::Streak | M::Days | M::DaysOf(_) | M::TitleInARow | M::Lunches => ("day", "days"),
         M::DaysOfYear => ("day this year", "days this year"),
+        M::SeasonsOfYear => ("season this year", "seasons this year"),
         M::KindsInDay => ("activity", "activities"),
+        M::TitlesWithHours(_) | M::TitlesInDay | M::FinishedTitles => ("title", "titles"),
         M::FirstTitle(_) | M::FinishedTitle(_) | M::EarlyMorning => return None,
-        M::AfterBreak | M::TitleAgain | M::NewYearsDay => return None,
+        M::AfterBreak | M::TitleAgain | M::On(..) | M::Anniversary => return None,
+        M::FinishedInAWeek | M::FinishedAfterAYear | M::AfterMidnight | M::OnTheGoal | M::SameDigits => {
+            return None;
+        }
     };
     let mut text = format!("{} of {}", crate::progress::grouped(done), amount(target, one, more));
     let longest = log.streak().longest;
@@ -522,7 +752,7 @@ pub struct Earned {
 impl Earned {
     /// `None` if a later Michi no longer has it in its table.
     pub fn achievement(&self) -> Option<&'static Achievement> {
-        GROUPS.iter().flat_map(|group| group.all).find(|achievement| achievement.key == self.key)
+        every().find(|achievement| achievement.key == self.key)
     }
 }
 
@@ -570,8 +800,10 @@ pub fn update(conn: &Connection, from: &Sources) -> anyhow::Result<Vec<Standing>
     };
     let log = from.log;
     let since: Option<NaiveDate> = db::setting(conn, SINCE)?.and_then(|day| day.parse().ok());
+    let looked_for = db::setting(conn, LOOKED_FOR)?.unwrap_or_default();
+    let all_keys = keys();
     let mut found = new(&standings);
-    if found.is_empty() && since.is_some() {
+    if found.is_empty() && since.is_some() && looked_for == all_keys {
         return Ok(standings);
     }
     // A timer that was forgotten can still be corrected, and an achievement
@@ -583,8 +815,10 @@ pub fn update(conn: &Connection, from: &Sources) -> anyhow::Result<Vec<Standing>
     }
     let tx = conn.unchecked_transaction()?;
     let now = utc_text(log.now);
+    let looked_for: HashSet<&str> = looked_for.split(' ').collect();
     for (achievement, Reached { day, title }) in found {
         let is_news = since.is_some_and(|since| day >= since)
+            && looked_for.contains(achievement.key)
             && (log.today - day).num_days() <= NEWS_DAYS
             // The milestone says it already.
             && !milestones::is_one(achievement.key)
@@ -599,6 +833,7 @@ pub fn update(conn: &Connection, from: &Sources) -> anyhow::Result<Vec<Standing>
     if since.is_none() {
         db::set_setting(&tx, SINCE, &log.today.to_string())?;
     }
+    db::set_setting(&tx, LOOKED_FOR, &all_keys)?;
     tx.commit()?;
     Ok(standings)
 }
@@ -640,6 +875,14 @@ pub fn mark_seen(conn: &Connection, now: DateTime<Utc>, keys: &[String]) -> Resu
     Ok(())
 }
 
+/// Takes back what only a slip counted as finished brought, `since` when they
+/// said it. If there are enough without it, it is noted again.
+pub fn unfinish_count(conn: &Connection, since: DateTime<Utc>) -> rusqlite::Result<()> {
+    let sql = "DELETE FROM achievements WHERE key = ?1 AND noted_at >= ?2";
+    conn.execute(sql, params![SEVEN, utc_text(since)])?;
+    Ok(())
+}
+
 /// Takes back what finishing a title brought, because that was a slip.
 /// `ids` are those of all its names.
 pub fn unfinish(conn: &Connection, ids: &[&str], day: NaiveDate) -> rusqlite::Result<()> {
@@ -654,13 +897,7 @@ pub fn unfinish(conn: &Connection, ids: &[&str], day: NaiveDate) -> rusqlite::Re
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use super::*;
-
-    fn every() -> impl Iterator<Item = &'static Achievement> {
-        GROUPS.iter().flat_map(|group| group.all)
-    }
 
     #[test]
     fn the_table_makes_sense() {
@@ -678,7 +915,7 @@ mod tests {
                 assert!(!text.ends_with('.') && !text.contains(['\'', '…']), "{text}");
             }
         }
-        assert!((2..=5).contains(&every().filter(|one| one.secret).count()), "a few are secret");
+        assert!((5..=12).contains(&every().filter(|one| one.secret).count()), "a few are secret");
     }
 
     #[test]
@@ -694,6 +931,13 @@ mod tests {
                 one.key
             );
         }
+    }
+
+    #[test]
+    fn one_with_a_drawing_of_its_own_is_no_step_of_the_others() {
+        let step = |key: &str| every().find(|one| one.key == key).expect("it is in the table").step();
+        assert_eq!(["hours:3000", "hours:4000", "visual_novels:1000", "streak:100"].map(step), [5, 6, 2, 2]);
+        assert_eq!(["japan:fuji", "japan:kyoto"].map(step), [1, 1]);
     }
 
     #[test]

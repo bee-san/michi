@@ -721,6 +721,7 @@ pub fn change(conn: &Connection, now: DateTime<Utc>, id: &str, mut fields: Field
                 if let Some(was) = was.filter(|was| now - was.at < SLIP) {
                     milestones::unfinish(&tx, &log, &ids, was.day)?;
                     achievements::unfinish(&tx, &ids, was.day)?;
+                    achievements::unfinish_count(&tx, was.at)?;
                 }
             }
         }

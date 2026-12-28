@@ -687,7 +687,7 @@ async fn a_bot_hears_what_was_earned_and_nothing_while_it_is_hidden() {
     assert_eq!(answer["earned_in_all"], answer["earned"].as_array().unwrap().len());
     let next = json!({ "name": "100 hours of Japanese", "progress": "9 of 100 hours" });
     assert!(answer["not_yet"].as_array().unwrap().contains(&next), "{answer}");
-    assert_eq!(answer["secret_ones_left"], 3);
+    assert_eq!(answer["secret_ones_left"], 10);
 
     site.app.run(|conn, _| Ok(db::set_setting(conn, "achievements", "no")?)).await.unwrap();
     let answer = site.call("achievements", json!({})).await;
