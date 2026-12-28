@@ -12,7 +12,6 @@ use crate::days::week_start;
 use crate::error::Result;
 use crate::fields::refuse;
 use crate::recap::{self, Cards};
-use crate::totals::Log;
 use crate::{db, milestones, speed};
 
 /// How many weeks an answer has if nothing was sent, and at most.
@@ -32,14 +31,17 @@ pub async fn recaps(State(app): State<App>, Params(mut params): Params) -> Resul
                 refuse("most", &text.into(), &format!("Send a whole number from 1 to {MOST}."))
             })?,
         };
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         let kinds = speed::kinds(&log, &activities);
         let cards = Cards::read(conn)?;
         milestones::update(conn, &log)?;
-        let milestones = milestones::all(conn)?;
+        let milestones: Vec<_> = milestones::all(conn)?
+            .into_iter()
+            .map(|milestone| (log.calendar.day_of(milestone.reached_at), milestone))
+            .collect();
 
         let this_week = week_start(log.today);
         let newest = before.map_or(this_week, week_start).min(this_week) - Days::new(7);
@@ -53,7 +55,7 @@ pub async fn recaps(State(app): State<App>, Params(mut params): Params) -> Resul
         let recap = |monday: &NaiveDate| {
             let (from, to) = (*monday, *monday + Days::new(6));
             let week = log.sum(from, to);
-            let so_far = log.first_day().map_or(0, |first| log.sum(first, to).seconds);
+            let so_far = log.first_day().map_or(0, |first| log.seconds(first, to));
             let better = recap::better(&log, &cards, &kinds, &activities, from);
             let (mut titles, in_all) = shelf.most(from, to, TITLES);
             // Only a page of a title and Wrapped wear them.
@@ -63,10 +65,10 @@ pub async fn recaps(State(app): State<App>, Params(mut params): Params) -> Resul
                 .for_each(|title| drop(title.remove("colours")));
             let reached: Vec<_> = milestones
                 .iter()
-                .filter(|milestone| (from..=to).contains(&log.calendar.day_of(milestone.reached_at)))
+                .filter(|(day, _)| (from..=to).contains(day))
                 // “Your best week so far” says that already.
-                .filter(|milestone| !milestone.key.starts_with("best_week:"))
-                .map(|milestone| milestone.json(&log.calendar))
+                .filter(|(_, milestone)| !milestone.key.starts_with("best_week:"))
+                .map(|(_, milestone)| milestone.json(&log.calendar))
                 .collect();
             // With one day there is no other to be better than.
             let best = week.best.filter(|_| week.days_with_time > 1);

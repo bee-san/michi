@@ -83,7 +83,7 @@ impl Log {
             updated_at: start_at,
         };
         let id = entry.id.clone();
-        let add = move |conn: &mut rusqlite::Connection, _| {
+        let add = move |conn: &mut michi::kept::Store, _| {
             entry.activity_id = db::activities(conn)?[activity].id.clone();
             Ok(db::insert_entry(conn, &entry)?)
         };

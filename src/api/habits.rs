@@ -105,8 +105,8 @@ pub async fn habits(State(app): State<App>, Params(mut params): Params) -> Resul
             Some(number.ok_or_else(|| refuse("year", &year.into(), "Send a year, such as year=2026."))?)
         }
     };
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         let last = to.unwrap_or(log.today);

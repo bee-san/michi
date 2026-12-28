@@ -169,15 +169,25 @@ impl<'a> DayFinder<'a> {
         Self { calendar, last: None }
     }
 
+    pub fn calendar(&self) -> &'a Calendar {
+        self.calendar
+    }
+
     pub fn day(&mut self, at: DateTime<Utc>) -> NaiveDate {
+        self.day_and_end(at).0
+    }
+
+    /// The same with the moment that day ends, which is when the next one starts.
+    pub fn day_and_end(&mut self, at: DateTime<Utc>) -> (NaiveDate, DateTime<Utc>) {
         if let Some((day, from, to)) = self.last
             && (from..to).contains(&at)
         {
-            return day;
+            return (day, to);
         }
         let day = self.calendar.day_of(at);
-        self.last = Some((day, self.calendar.day_start(day), self.calendar.day_start(day + Days::new(1))));
-        day
+        let end = self.calendar.day_start(day + Days::new(1));
+        self.last = Some((day, self.calendar.day_start(day), end));
+        (day, end)
     }
 }
 

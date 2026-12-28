@@ -176,7 +176,8 @@ pub fn update(conn: &Connection, log: &Log) -> anyhow::Result<()> {
         reached(log).into_iter().filter(is_new).collect()
     };
     let mut found = new(log);
-    if found.is_empty() {
+    // While an import is writing, they wait for the next look.
+    if found.is_empty() || !conn.is_autocommit() {
         return Ok(());
     }
     // A timer that was forgotten can still be corrected, and a milestone stays
@@ -184,7 +185,7 @@ pub fn update(conn: &Connection, log: &Log) -> anyhow::Result<()> {
     let stopped;
     let mut log = log;
     if log.timer().is_some() {
-        stopped = Log::read_without_timer(conn, log.now)?;
+        stopped = log.without_timer();
         log = &stopped;
         found = new(log);
     }

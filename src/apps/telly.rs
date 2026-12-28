@@ -2,6 +2,7 @@
 //! for each card (`src-tauri/src/log.rs` in bee-san/telly).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rusqlite::Connection;
 use serde_json::json;
@@ -138,7 +139,10 @@ fn on_old_notes(conn: &Connection) -> rusqlite::Result<Vec<(String, String, i64)
 
 /// Takes the cards on old notes out of the entries, and gives the IDs of the
 /// entries that were nothing else. The database keeps them all.
-pub fn leave_out_old_notes(conn: &Connection, entries: &mut [Entry]) -> rusqlite::Result<HashSet<String>> {
+pub fn leave_out_old_notes(
+    conn: &Connection,
+    entries: &mut [Arc<Entry>],
+) -> rusqlite::Result<HashSet<String>> {
     let old = on_old_notes(conn)?;
     let mut nothing_else = HashSet::new();
     if old.is_empty() {
@@ -157,7 +161,7 @@ pub fn leave_out_old_notes(conn: &Connection, entries: &mut [Entry]) -> rusqlite
     }
     for (id, title, at) in old {
         if let Some(&index) = by_key.get(&format!("telly:{id}")) {
-            entries[index].cards_mined = 0;
+            Arc::make_mut(&mut entries[index]).cards_mined = 0;
             nothing_else.insert(entries[index].id.clone());
             continue;
         }
@@ -174,7 +178,7 @@ pub fn leave_out_old_notes(conn: &Connection, entries: &mut [Entry]) -> rusqlite
             let entry = &mut entries[index];
             let end = entry.end_at.map_or(at, |end| end.timestamp_micros());
             if at < end + runs::CARD_WAITS {
-                entry.cards_mined = (entry.cards_mined - 1).max(0);
+                Arc::make_mut(entry).cards_mined = (entry.cards_mined - 1).max(0);
             }
         }
     }

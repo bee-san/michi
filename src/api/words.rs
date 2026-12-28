@@ -16,7 +16,6 @@ use crate::db;
 use crate::error::Result;
 use crate::ingest::Batch;
 use crate::lines;
-use crate::totals::Log;
 use crate::words::{self, Before, Met, Upload, Vocabulary};
 
 /// The fewest characters to say how many new words there were in them: for a
@@ -82,8 +81,8 @@ fn met_json(words: &[Met]) -> Value {
 pub async fn stats(State(app): State<App>, params: Params) -> Result<Json<Value>> {
     let stretch = Stretch::take(params)?;
     let counts = app.words.is_some();
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let (from, to, periods) = stretch.periods(&log)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
@@ -211,14 +210,14 @@ pub async fn stats(State(app): State<App>, params: Params) -> Result<Json<Value>
 pub async fn upload(State(app): State<App>, request: Request) -> Result<Json<Value>> {
     let dictionary = app.words.clone().ok_or_else(words::no_dictionary)?;
     let payload = payload(request).await?;
-    let (before, now) = app.run(|conn, now| Ok((Before::read(conn)?, now))).await?;
+    let (before, now) = app.look(|conn, now| Ok((Before::read(conn)?, now))).await?;
     let batch = Batch { payload, device_id: None, now, words: None };
     let mut upload = tokio::task::spawn_blocking(move || Upload::read(&dictionary, &batch, before))
         .await
         .map_err(anyhow::Error::from)??;
     let source = upload.source;
     let problems = crate::ingest::few(std::mem::take(&mut upload.problems));
-    let told = app.run(move |conn, _| upload.store(conn)).await?;
+    let told = app.job(move |conn, _| upload.store(conn)).await?;
     Ok(Json(json!({
         "source": source.as_str(),
         "lines": told.lines,

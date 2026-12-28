@@ -11,6 +11,7 @@ use crate::error::Result;
 use crate::fields::Fields;
 use crate::goals::Goal;
 use crate::ingest::amount;
+use crate::kept::Store;
 use crate::model::{Activity, Entry, GoalKind, IngestSource, Source};
 use crate::progress::{length, pace, progress, streak_text};
 use crate::totals::{Log, Title};
@@ -210,9 +211,9 @@ fn new_milestones(conn: &Connection, log: &Log) -> Result<Vec<String>> {
     Ok(new.map(|milestone| tidy(&milestone.name())).collect())
 }
 
-pub fn today(conn: &mut Connection, now: DateTime<Utc>, _: Option<String>, fields: Fields) -> Result<Value> {
+pub fn today(conn: &mut Store, now: DateTime<Utc>, _: Option<String>, fields: Fields) -> Result<Value> {
     fields.finish()?;
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let today = log.today;
     let total = log.day(today);
@@ -273,13 +274,8 @@ fn difference(seconds: i64, before: i64) -> (i64, String) {
     (minutes, text)
 }
 
-pub fn summary(
-    conn: &mut Connection,
-    now: DateTime<Utc>,
-    _: Option<String>,
-    mut fields: Fields,
-) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+pub fn summary(conn: &mut Store, now: DateTime<Utc>, _: Option<String>, mut fields: Fields) -> Result<Value> {
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let span = plain::span(&mut fields, &log)?;
     let only = Only::take(conn, &mut fields)?;
@@ -409,13 +405,8 @@ pub fn summary(
     Ok(answer)
 }
 
-pub fn entries(
-    conn: &mut Connection,
-    now: DateTime<Utc>,
-    _: Option<String>,
-    mut fields: Fields,
-) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+pub fn entries(conn: &mut Store, now: DateTime<Utc>, _: Option<String>, mut fields: Fields) -> Result<Value> {
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let day = plain::day(&mut fields, "day", log.today)?.unwrap_or(log.today);
     let only = Only::take(conn, &mut fields)?;
@@ -466,7 +457,7 @@ pub fn goal_json(log: &Log, activities: &[Activity], goal: &Goal) -> Value {
 }
 
 /// Goals with an end, in the few words a chat needs.
-fn plans_json(conn: &Connection, log: &Log, activities: &[Activity]) -> Result<Vec<Value>> {
+fn plans_json(conn: &Store, log: &Log, activities: &[Activity]) -> Result<Vec<Value>> {
     let short = |plan: Value| {
         json!({
             "goal": plan["kind"],
@@ -487,9 +478,9 @@ fn plans_json(conn: &Connection, log: &Log, activities: &[Activity]) -> Result<V
     Ok(crate::api::plans::plans_json(conn, log, activities)?.into_iter().map(short).collect())
 }
 
-pub fn goals(conn: &mut Connection, now: DateTime<Utc>, _: Option<String>, fields: Fields) -> Result<Value> {
+pub fn goals(conn: &mut Store, now: DateTime<Utc>, _: Option<String>, fields: Fields) -> Result<Value> {
     fields.finish()?;
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let mut current: Vec<_> = log.goals.iter().filter(|goal| goal.effective_to.is_none()).collect();
     current.sort_by_key(|goal| {
@@ -528,7 +519,7 @@ pub fn goals(conn: &mut Connection, now: DateTime<Utc>, _: Option<String>, field
 
 /// What is earned and what is next, without the drawings of the pages.
 pub fn achievements(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     fields: Fields,
@@ -572,7 +563,7 @@ pub fn achievements(
 }
 
 pub fn data_sources(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     fields: Fields,

@@ -6,6 +6,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
@@ -15,6 +16,7 @@ use crate::devices::token_hash;
 use crate::error::{Error, Result};
 use crate::fields::{Fields, need, refuse};
 use crate::ingest::amount;
+use crate::kept::Store;
 use crate::model::{Activity, Entry, Status, utc_text};
 use crate::progress::length;
 use crate::speed::{self, Amount, Kind, LEAST_LONGER, ReadOn, is_reading};
@@ -54,10 +56,6 @@ pub const EPISODE: i64 = 24 * 60;
 /// nothing about what they read.
 pub fn id_of(activity_id: &str, name: &str) -> String {
     token_hash(&format!("{activity_id}\n{name}"))[..16].to_owned()
-}
-
-fn id_in<'i>(ids: &'i HashMap<(&str, &str), String>, log: &'i Log, entry: &'i Entry) -> Option<&'i String> {
-    ids.get(&(log.sent_as(entry), whole_name(&entry.title)))
 }
 
 /// Names that say what kind of thing it was, or which site or app, but not
@@ -200,7 +198,7 @@ impl Notes {
 
     /// Files entries under the activity of the title they are a part of, if
     /// that is another one than their app says. The database keeps that one.
-    pub fn file(&self, entries: &mut [Entry]) -> Filed {
+    pub fn file(&self, entries: &mut [Arc<Entry>]) -> Filed {
         let joined: HashMap<(&str, &str), &Row> = self
             .0
             .iter()
@@ -215,8 +213,8 @@ impl Notes {
             let Some(main) = main else { continue };
             filed.titles.insert(entry.id.clone(), main.name.clone());
             if main.activity_id != entry.activity_id {
-                let sent = std::mem::replace(&mut entry.activity_id, main.activity_id.clone());
-                filed.sent.insert(entry.id.clone(), sent);
+                filed.sent.insert(entry.id.clone(), entry.activity_id.clone());
+                Arc::make_mut(entry).activity_id.clone_from(&main.activity_id);
             }
         }
         filed
@@ -232,7 +230,7 @@ pub struct Said<'n> {
 }
 
 /// What joining changes about entries, by their ID.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Filed {
     /// The activity one came with, if it counts for another.
     pub sent: HashMap<String, String>,
@@ -267,8 +265,8 @@ impl Day {
     }
 }
 
-#[derive(Debug)]
-pub struct Title<'a> {
+#[derive(Debug, PartialEq)]
+pub struct Title {
     pub id: String,
     pub name: String,
     pub activity_id: String,
@@ -283,7 +281,7 @@ pub struct Title<'a> {
     /// What of it has a speed.
     pub read: ReadOn,
     /// Oldest first.
-    pub sessions: Vec<&'a Entry>,
+    pub sessions: Vec<Arc<Entry>>,
     pub mark: Option<Mark>,
     /// As they typed it in. `Known::length` also has what a source counts.
     pub length: Option<i64>,
@@ -306,50 +304,84 @@ pub struct Left {
 
 /// What is collected for a title before anything is rounded.
 #[derive(Default)]
-struct Pile<'a, 'i> {
-    names: BTreeMap<&'i str, (f64, Name)>,
+struct Pile {
+    /// By their IDs.
+    names: BTreeMap<String, (f64, Name)>,
     days: BTreeMap<NaiveDate, (f64, Day)>,
     loose: BTreeMap<NaiveDate, f64>,
     read: ReadOn,
-    sessions: Vec<&'a Entry>,
+    sessions: Vec<Arc<Entry>>,
 }
 
 /// Every title in the log, the one they were at last first. Entries without a
 /// title have none, and neither has Anki.
-pub fn titles<'a>(log: &'a Log, activities: &[Activity], notes: &Notes) -> Vec<Title<'a>> {
+pub fn titles(log: &Log, activities: &[Activity], notes: &Notes) -> Vec<Title> {
     let is_anki = |id: &str| {
         activities.iter().any(|activity| activity.id == id && activity.builtin.as_deref() == Some("anki"))
     };
-    let mut ids: HashMap<(&str, &str), String> = HashMap::new();
+    let add_source = |names: &mut [(f64, Name)], number: usize, entry: &Entry| {
+        names[number].1.sources.insert(entry.source.as_str());
+    };
+    // Every name there is, and which one each entry has.
+    let mut names: Vec<(f64, Name)> = Vec::new();
+    let mut numbers: HashMap<(&str, &str), Option<usize>> = HashMap::new();
+    let mut name_of: Vec<Option<usize>> = Vec::with_capacity(log.entries().len());
+    let mut last = None;
     for entry in log.entries() {
-        let key = (log.sent_as(entry), whole_name(&entry.title));
-        if !key.1.is_empty() && !is_anki(key.0) {
-            ids.entry(key).or_insert_with(|| id_of(key.0, key.1));
+        // Most are the same as the one before.
+        let same = (log.sent_as(entry), entry.title.as_str());
+        if let Some((_, number)) = last.filter(|(before, _)| *before == same) {
+            if let Some(number) = number {
+                add_source(&mut names, number, entry);
+            }
+            name_of.push(number);
+            continue;
         }
-    }
-
-    let mut piles: BTreeMap<&str, Pile> = BTreeMap::new();
-    for entry in log.entries() {
-        let Some(id) = id_in(&ids, log, entry) else { continue };
-        let pile = piles.entry(notes.main_of(id)).or_default();
-        pile.sessions.push(entry);
-        let (_, name) = pile.names.entry(id).or_insert_with(|| {
+        let key = (same.0, whole_name(same.1));
+        let number = *numbers.entry(key).or_insert_with(|| {
+            if key.1.is_empty() || is_anki(key.0) {
+                return None;
+            }
             let name = Name {
-                id: id.clone(),
+                id: id_of(key.0, key.1),
                 activity_id: entry.activity_id.clone(),
-                name: whole_name(&entry.title).to_owned(),
+                name: key.1.to_owned(),
                 seconds: 0,
                 characters: 0,
                 sources: BTreeSet::new(),
             };
-            (0.0, name)
+            names.push((0.0, name));
+            Some(names.len() - 1)
         });
-        name.sources.insert(entry.source.as_str());
+        if let Some(number) = number {
+            add_source(&mut names, number, entry);
+        }
+        last = Some((same, number));
+        name_of.push(number);
+    }
+
+    // The title each name is a part of.
+    let mut piles: Vec<(String, Pile)> = Vec::new();
+    let mut numbers: HashMap<&str, usize> = HashMap::new();
+    let pile_of: Vec<usize> = names
+        .iter()
+        .map(|(_, name)| {
+            let main = notes.main_of(&name.id);
+            *numbers.entry(main).or_insert_with(|| {
+                piles.push((main.to_owned(), Pile::default()));
+                piles.len() - 1
+            })
+        })
+        .collect();
+    for (entry, number) in log.entries().iter().zip(&name_of) {
+        if let Some(number) = *number {
+            piles[pile_of[number]].1.sessions.push(entry.clone());
+        }
     }
     for share in log.shares() {
-        let Some(id) = id_in(&ids, log, share.entry) else { continue };
-        let pile = piles.get_mut(notes.main_of(id)).expect("each entry has its title by now");
-        let (seconds, name) = pile.names.get_mut(id.as_str()).expect("and its name");
+        let Some(number) = name_of[share.index] else { continue };
+        let pile = &mut piles[pile_of[number]].1;
+        let (seconds, name) = &mut names[number];
         *seconds += share.seconds;
         name.characters += share.characters;
         let (seconds, day) = pile.days.entry(share.day).or_default();
@@ -361,12 +393,15 @@ pub fn titles<'a>(log: &'a Log, activities: &[Activity], notes: &Notes) -> Vec<T
         }
     }
     for part in log.amounts().filter(|part| part.seconds > 0.0 && is_reading(part.entry, activities)) {
-        let Some(id) = id_in(&ids, log, part.entry) else { continue };
-        let pile = piles.get_mut(notes.main_of(id)).expect("each entry has its title by now");
+        let Some(number) = name_of[part.index] else { continue };
+        let pile = &mut piles[pile_of[number]].1;
         pile.read.add(part.day, Amount { seconds: part.seconds, characters: part.characters as f64 });
     }
+    for ((seconds, name), pile) in names.into_iter().zip(pile_of) {
+        piles[pile].1.names.insert(name.id.clone(), (seconds, name));
+    }
 
-    for pile in piles.values_mut() {
+    for (_, pile) in &mut piles {
         if pile.sessions.iter().any(|entry| !log.is_old_note(entry)) {
             pile.sessions.retain(|entry| !log.is_old_note(entry));
         } else {
@@ -375,11 +410,16 @@ pub fn titles<'a>(log: &'a Log, activities: &[Activity], notes: &Notes) -> Vec<T
         }
     }
 
+    // What is joined to each title.
+    let mut parts: HashMap<&str, Vec<&str>> = HashMap::new();
+    for id in notes.0.keys() {
+        parts.entry(notes.main_of(id)).or_default().push(id);
+    }
     let mut titles: Vec<_> = piles
         .into_iter()
         // Entries that a surer one covers add nothing to any day.
         .filter(|(_, pile)| !pile.days.is_empty())
-        .map(|(id, pile)| title(id, pile, notes))
+        .map(|(id, pile)| title(&id, pile, notes, parts.get(id.as_str()).map_or(&[], Vec::as_slice)))
         .collect();
     titles.sort_by(|a, b| {
         b.last_day().cmp(&a.last_day()).then(b.seconds().cmp(&a.seconds())).then(a.id.cmp(&b.id))
@@ -387,7 +427,8 @@ pub fn titles<'a>(log: &'a Log, activities: &[Activity], notes: &Notes) -> Vec<T
     titles
 }
 
-fn title<'a>(id: &str, pile: Pile<'a, '_>, notes: &Notes) -> Title<'a> {
+/// `parts` are the names in the notes that are joined to it, and its own.
+fn title(id: &str, pile: Pile, notes: &Notes, parts: &[&str]) -> Title {
     let mut names: Vec<_> = round_together(pile.names.into_values().map(|(exact, name)| (name, exact)))
         .map(|(name, seconds)| Name { seconds, ..name })
         .collect();
@@ -406,7 +447,7 @@ fn title<'a>(id: &str, pile: Pile<'a, '_>, notes: &Notes) -> Title<'a> {
     };
     let has_time = |other: &str| other == id || names.iter().any(|name| name.id == other);
     let mut empty: Vec<_> =
-        notes.0.keys().filter(|other| notes.main_of(other) == id && !has_time(other)).cloned().collect();
+        parts.iter().filter(|other| !has_time(other)).map(|other| (*other).to_owned()).collect();
     empty.sort_unstable();
     // What they said about a part holds until they say something about it all.
     let parts = || names.iter().map(|name| &name.id).chain(&empty).filter_map(|id| notes.0.get(id));
@@ -432,7 +473,7 @@ fn title<'a>(id: &str, pile: Pile<'a, '_>, notes: &Notes) -> Title<'a> {
     }
 }
 
-impl Title<'_> {
+impl Title {
     pub fn seconds(&self) -> i64 {
         self.days.values().map(|day| day.seconds).sum()
     }
@@ -458,6 +499,12 @@ impl Title<'_> {
         self.mark.filter(|mark| mark.status == Status::Finished).map(|mark| mark.day)
     }
 
+    pub fn has_session(&self, entry: &Entry) -> bool {
+        let first = self.sessions.partition_point(|other| other.start_at < entry.start_at);
+        let mut same = self.sessions[first..].iter().take_while(|other| other.start_at == entry.start_at);
+        same.any(|other| other.id == entry.id)
+    }
+
     pub fn last_session(&self) -> &Entry {
         self.sessions.last().expect("a title has an entry")
     }
@@ -468,7 +515,7 @@ impl Title<'_> {
     pub fn episodes(&self, log: &Log) -> BTreeMap<NaiveDate, i64> {
         let mut first: BTreeMap<&str, NaiveDate> = BTreeMap::new();
         // A card from an episode isn't watching it.
-        let watched = |entry: &&&Entry| is_episode(&entry.title) && entry.end_at != Some(entry.start_at);
+        let watched = |entry: &&Arc<Entry>| is_episode(&entry.title) && entry.end_at != Some(entry.start_at);
         for entry in self.sessions.iter().filter(watched) {
             let day = log.day_of(entry);
             first.entry(&entry.title).and_modify(|first| *first = day.min(*first)).or_insert(day);
@@ -549,7 +596,7 @@ fn about(seconds: i64) -> String {
 
 /// What Today opens with: the titles of today, the one they are on now first, or
 /// else the last one before today that isn't put aside.
-pub fn on_today<'t, 'a>(titles: &'t [Title<'a>], log: &Log, activities: &[Activity]) -> Vec<&'t Title<'a>> {
+pub fn on_today<'t>(titles: &'t [Title], log: &Log, activities: &[Activity]) -> Vec<&'t Title> {
     // A podcast on the way home isn't what they are reading at the moment.
     let beside = |title: &Title| {
         let activity = activities.iter().find(|activity| activity.id == title.activity_id);
@@ -573,7 +620,7 @@ pub fn on_today<'t, 'a>(titles: &'t [Title<'a>], log: &Log, activities: &[Activi
 }
 
 /// The title that entries with this activity and title are a part of.
-pub fn named<'t, 'a>(titles: &'t [Title<'a>], activity_id: &str, title: &str) -> Option<&'t Title<'a>> {
+pub fn named<'t>(titles: &'t [Title], activity_id: &str, title: &str) -> Option<&'t Title> {
     let name = whole_name(title);
     let is_it = |title: &&Title| {
         (title.activity_id == activity_id && title.name == name)
@@ -583,7 +630,7 @@ pub fn named<'t, 'a>(titles: &'t [Title<'a>], activity_id: &str, title: &str) ->
 }
 
 /// The title with an ID, which can also be that of a name joined to it.
-pub fn find<'t, 'a>(titles: &'t [Title<'a>], id: &str) -> Result<&'t Title<'a>> {
+pub fn find<'t>(titles: &'t [Title], id: &str) -> Result<&'t Title> {
     titles
         .iter()
         .find(|title| title.ids().contains(&id))
@@ -620,7 +667,7 @@ pub fn set_length(conn: &Connection, now: DateTime<Utc>, id: &str, length: i64) 
 
 /// Sets how a title is going, or how long it is. Only what was sent changes,
 /// and `null` takes it away.
-pub fn change(conn: &Connection, now: DateTime<Utc>, id: &str, mut fields: Fields) -> Result<()> {
+pub fn change(conn: &Store, now: DateTime<Utc>, id: &str, mut fields: Fields) -> Result<()> {
     let nothing = fields.is_empty();
     let name = fields.text("name", 300)?;
     let activity = fields.text("activity", 200)?;
@@ -655,9 +702,8 @@ pub fn change(conn: &Connection, now: DateTime<Utc>, id: &str, mut fields: Field
         ));
     }
 
-    let log = Log::read(conn, now)?;
-    let notes = Notes::read(conn)?;
-    let titles = titles(&log, &db::activities(conn)?, &notes);
+    let log = conn.log(now)?;
+    let titles = conn.titles(&log, &db::activities(conn)?)?;
     let title = find(&titles, id)?;
     if day.is_some_and(|day| day > log.today) {
         return Err(Error::field("day", "“day” hasn’t come yet. Send today or an earlier day."));
@@ -735,15 +781,15 @@ pub fn change(conn: &Connection, now: DateTime<Utc>, id: &str, mut fields: Field
 /// follows, and [`split`] undoes it. If there is such a title already, the two
 /// are one then.
 pub fn file_as(
-    conn: &Connection,
+    conn: &Store,
     now: DateTime<Utc>,
     id: &str,
     activity: Option<&Activity>,
     name: Option<&str>,
 ) -> Result<()> {
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let notes = Notes::read(conn)?;
-    let titles = titles(&log, &db::activities(conn)?, &notes);
+    let titles = conn.titles(&log, &db::activities(conn)?)?;
     let title = find(&titles, id)?;
     let activity_id = activity.map_or(title.activity_id.as_str(), |activity| &activity.id);
     let name = name.unwrap_or(&title.name);
@@ -764,12 +810,12 @@ pub fn file_as(
 }
 
 /// Makes another title a part of this one.
-pub fn join(conn: &Connection, now: DateTime<Utc>, id: &str, mut fields: Fields) -> Result<()> {
+pub fn join(conn: &Store, now: DateTime<Utc>, id: &str, mut fields: Fields) -> Result<()> {
     let other = fields.text("title", 100)?;
     fields.finish()?;
     let other = need(other, "title", "Send the ID of the title that becomes a part of this one.")?;
-    let log = Log::read(conn, now)?;
-    let titles = titles(&log, &db::activities(conn)?, &Notes::read(conn)?);
+    let log = conn.log(now)?;
+    let titles = conn.titles(&log, &db::activities(conn)?)?;
     let title = find(&titles, id)?;
     let other = find(&titles, &other).map_err(|error| Error { field: Some("title".into()), ..error })?;
     if title.id == other.id {
@@ -789,15 +835,15 @@ pub fn join(conn: &Connection, now: DateTime<Utc>, id: &str, mut fields: Fields)
 
 /// Undoes [`join`]: the name stands alone again, with all that was joined to
 /// it before, and with what they had said about it.
-pub fn split(conn: &Connection, now: DateTime<Utc>, id: &str, fields: Fields) -> Result<()> {
+pub fn split(conn: &Store, now: DateTime<Utc>, id: &str, fields: Fields) -> Result<()> {
     fields.finish()?;
     let changed = conn.execute(
         "UPDATE titles SET joined_to = NULL, updated_at = ?2 WHERE id = ?1 AND joined_to IS NOT NULL",
         params![id, utc_text(now)],
     )?;
     if changed == 0 {
-        let log = Log::read(conn, now)?;
-        find(&titles(&log, &db::activities(conn)?, &Notes::read(conn)?), id)?;
+        let log = conn.log(now)?;
+        find(&conn.titles(&log, &db::activities(conn)?)?, id)?;
         return Err(Error::conflict(
             "This title isn’t joined to another one. To split off one of its “names”, send the ID of that name.",
         ));

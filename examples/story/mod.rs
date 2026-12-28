@@ -116,7 +116,7 @@ fn turn_to((hour, minute): (i64, i64)) {
     *AT.lock().unwrap_or_else(PoisonError::into_inner) = Some((at, Instant::now()));
 }
 
-fn filler(conn: &Connection) -> rusqlite::Result<Filler<'_>> {
+fn filler(conn: &Store) -> rusqlite::Result<Filler<'_>> {
     Ok(Filler { conn, activities: db::activities(conn)?.into_iter().map(|activity| activity.id).collect() })
 }
 
@@ -143,7 +143,7 @@ fn show(seen: i64) -> Option<(usize, i64)> {
 }
 
 /// Three months up to yesterday, with everything that isn't words or kanji.
-pub fn fill(conn: &mut Connection) -> anyhow::Result<()> {
+pub fn fill(conn: &mut Store) -> anyhow::Result<()> {
     turn_to(MORNING);
     db::add_activity(conn, "Games", Some(GAMES as i64))?;
     let first = day("2026-09-21");
@@ -345,7 +345,7 @@ fn with_ids(conn: &Connection, mut each: impl FnMut(usize, &str, i64)) -> anyhow
     Ok(())
 }
 
-fn say(conn: &Connection, title: usize, words: Value) -> anyhow::Result<()> {
+fn say(conn: &Store, title: usize, words: Value) -> anyhow::Result<()> {
     let mut id = None;
     with_ids(conn, |number, found, _| {
         if number == title {
@@ -360,7 +360,7 @@ fn say(conn: &Connection, title: usize, words: Value) -> anyhow::Result<()> {
 
 /// Does the step with this number, from 0. The clock moves first, since time
 /// that hasn't come can't be in the log.
-pub fn step(conn: &Connection, number: usize) -> anyhow::Result<()> {
+pub fn step(conn: &Store, number: usize) -> anyhow::Result<()> {
     turn_to(STEPS[number].1);
     let filler = filler(conn)?;
     let today = today();

@@ -12,7 +12,7 @@ use super::{App, Body};
 use crate::achievements::{self, Achievement, Earned, GROUPS, Progress, Sources, Standing};
 use crate::db;
 use crate::error::Result;
-use crate::totals::Log;
+use crate::kept::Store;
 
 /// So many of the last ones are named first.
 const LATEST: usize = 4;
@@ -60,13 +60,13 @@ pub fn new_json(conn: &Connection, shelf: &Shelf) -> Result<Vec<Value>> {
     Ok(new.filter_map(|earned| Some(one_json(earned.achievement()?, Some(&earned), None, shelf))).collect())
 }
 
-pub fn achievements_json(conn: &Connection, now: DateTime<Utc>) -> Result<Value> {
+pub fn achievements_json(conn: &Store, now: DateTime<Utc>) -> Result<Value> {
     if !achievements::shows(conn)? {
         return Ok(
             json!({ "on": false, "earned": 0, "secrets": 0, "latest": [], "nearest": [], "groups": [] }),
         );
     }
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let shelf = Shelf::read(conn, &log, &activities)?;
     let sources: Sources = shelf.sources();
@@ -110,7 +110,7 @@ pub fn achievements_json(conn: &Connection, now: DateTime<Utc>) -> Result<Value>
 }
 
 pub async fn achievements(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, now| Ok(Json(achievements_json(conn, now)?))).await
+    app.look(|conn, now| Ok(Json(achievements_json(conn, now)?))).await
 }
 
 /// Notes achievements a page has shown, so that they are no longer new. Gives
@@ -119,7 +119,7 @@ pub async fn seen(State(app): State<App>, Body(fields): Body) -> Result<Json<Val
     let keys = keys(fields, "Send a list of keys, such as [\"title:100\"].")?;
     app.run(move |conn, now| {
         achievements::mark_seen(conn, now, &keys)?;
-        let log = Log::read(conn, now)?;
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         Ok(Json(json!({ "achievements_new": new_json(conn, &shelf)? })))

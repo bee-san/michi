@@ -23,14 +23,14 @@ getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode-gencat"] }
 rmcp = { version = "3.17", default-features = false, features = ["server", "transport-streamable-http-server"] }
-rusqlite = { version = "0.41", features = ["bundled", "chrono", "collation", "serde_json"] }
+rusqlite = { version = "0.41", features = ["bundled", "chrono", "collation", "hooks", "serde_json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 # Not on crates.io. The tag is of 2026, and Cargo.lock has the commit.
 sudachi = { git = "https://github.com/WorksApplications/sudachi.rs", tag = "v0.7.0" }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"

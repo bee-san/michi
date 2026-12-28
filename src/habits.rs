@@ -11,7 +11,7 @@ use chrono::{Datelike, NaiveDate};
 use crate::days::week_start;
 use crate::model::Entry;
 use crate::spans::period;
-use crate::totals::{Log, own_offset};
+use crate::totals::Log;
 
 /// So many days with time make a habit.
 const FEWEST_DAYS: usize = 14;
@@ -100,9 +100,7 @@ pub fn when(log: &Log, from: NaiveDate, to: NaiveDate) -> Option<When> {
     for part in log.parts().filter(|part| (from..=to).contains(&part.day)) {
         with_time.insert(part.day);
         let weekday = part.day.weekday().num_days_from_monday() as usize;
-        for (hour, share) in
-            log.calendar.clock_hours(part.from, part.to, own_offset(&log.calendar, part.entry))
-        {
+        for (hour, share) in log.calendar.clock_hours(part.from, part.to, log.own_offset(part.index)) {
             let cell = &mut cells[((hour + 24 - first) % 24) as usize][weekday];
             cell.0 += part.seconds * share;
             cell.1.insert(part.day);
@@ -172,11 +170,10 @@ pub fn bests(log: &Log, from: Option<NaiveDate>, to: Option<NaiveDate>) -> Bests
         }
         most(periods.into_iter().filter(|(start, _)| within(*start)), FEWEST_PERIODS)
     };
-    let counted = log.counted();
-    let sessions = log.entries().iter().filter(|entry| entry.end_at.is_some()).filter_map(|entry| {
-        let seconds = counted.get(entry.id.as_str())?.round() as i64;
-        let day = log.day_of(entry);
-        within(day).then_some(((entry, day), seconds))
+    let entries = log.entries().iter().zip(log.began()).zip(log.counted());
+    let sessions = entries.filter(|((entry, _), _)| entry.end_at.is_some());
+    let sessions = sessions.filter_map(|((entry, day), seconds)| {
+        within(*day).then_some(((&**entry, *day), seconds.round() as i64))
     });
     Bests {
         session: most(sessions, FEWEST_TO_CHOOSE_FROM).map(|((entry, day), seconds)| (entry, day, seconds)),

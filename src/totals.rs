@@ -1,18 +1,21 @@
 //! Adds up the log: which day each minute belongs to, minutes that are in two
 //! entries at once, the goal, and the streak (docs/GOALS.md).
 //!
-//! Everything is worked out from the whole log each time. That is a few
-//! thousand rows a year, and there is then no stored total that can be wrong.
+//! Everything is worked out from the whole log. That is a few thousand rows a
+//! year, and there is then no stored total that can be wrong. `kept.rs` keeps
+//! what was worked out for as long as nothing in the database changes.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::ops::Deref;
+use std::sync::Arc;
 
 use chrono::{DateTime, Days, Duration, NaiveDate, SubsecRound, Utc};
 use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::apps::telly;
-use crate::days::{Calendar, day_at_offset, day_start_at_offset, week_start};
+use crate::days::{Calendar, DayFinder, day_at_offset, day_start_at_offset, week_start};
 use crate::db;
 use crate::goals::{self, Goal};
 use crate::model::{Entry, GoalKind, Source};
@@ -82,6 +85,7 @@ pub struct Title {
 }
 
 /// Characters and cards mined, from one entry, on one day.
+#[derive(Debug, PartialEq)]
 struct Amount {
     entry: usize,
     day: NaiveDate,
@@ -97,6 +101,8 @@ struct Amount {
 /// The characters of an entry on one day, and how long they took.
 pub struct Characters<'a> {
     pub entry: &'a Entry,
+    /// Its place in [`Log::entries`].
+    pub index: usize,
     pub day: NaiveDate,
     pub from: DateTime<Utc>,
     pub to: DateTime<Utc>,
@@ -107,6 +113,8 @@ pub struct Characters<'a> {
 /// What one entry adds to one day.
 pub struct Share<'a> {
     pub entry: &'a Entry,
+    /// Its place in [`Log::entries`].
+    pub index: usize,
     pub day: NaiveDate,
     /// The time that counts.
     pub seconds: f64,
@@ -117,6 +125,8 @@ pub struct Share<'a> {
 /// A stretch of time that counts, all of it on one day.
 pub struct Part<'a> {
     pub entry: &'a Entry,
+    /// Its place in [`Log::entries`].
+    pub index: usize,
     pub day: NaiveDate,
     pub from: DateTime<Utc>,
     pub to: DateTime<Utc>,
@@ -124,6 +134,7 @@ pub struct Part<'a> {
 }
 
 /// Time that counts, from one entry, on one day.
+#[derive(Debug, PartialEq)]
 struct Piece {
     entry: usize,
     day: NaiveDate,
@@ -148,11 +159,12 @@ pub struct Facts {
 }
 
 impl Facts {
-    pub fn read(conn: &Connection) -> anyhow::Result<Self> {
+    /// Everything but the entries.
+    fn besides(conn: &Connection) -> anyhow::Result<Self> {
         Ok(Self {
             calendar: db::calendar(conn)?,
             goals: goals::all(conn)?,
-            entries: db::entries_that_count(conn)?,
+            entries: Vec::new(),
             day_chars: db::day_chars(conn)?,
             cards: db::cards_by_day(conn)?,
             rest: rest::days(conn)?.into_iter().map(|(day, _)| day).collect(),
@@ -160,20 +172,50 @@ impl Facts {
     }
 }
 
-/// The whole log, added up.
-pub struct Log {
+/// The log as it is in the database. The time it is changes nothing about it.
+#[derive(Debug, PartialEq)]
+pub struct Read {
     pub calendar: Calendar,
-    pub now: DateTime<Utc>,
-    pub today: NaiveDate,
     pub goals: Vec<Goal>,
     rest: BTreeSet<NaiveDate>,
-    entries: Vec<Entry>,
+    /// In the order they start.
+    entries: Vec<Arc<Entry>>,
+    /// The offset of each entry, if it brought its own ([`own_offset`]).
+    offsets: Vec<Option<i32>>,
+    /// The day each entry began.
+    began: Vec<NaiveDate>,
     filed: Filed,
     /// The IDs of entries that were only cards on notes they had already.
     old_notes: HashSet<String>,
+    day_chars: Vec<(NaiveDate, String, i64)>,
+    cards: Vec<(NaiveDate, i64)>,
+}
+
+/// What a log comes to.
+#[derive(Debug, PartialEq)]
+struct Sums {
     pieces: Vec<Piece>,
+    /// The seconds that each entry adds to the log.
+    counted: Vec<f64>,
     amounts: Vec<Amount>,
     days: BTreeMap<NaiveDate, Day>,
+}
+
+/// The whole log, added up. A clone is the same log again and costs nothing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Log {
+    pub now: DateTime<Utc>,
+    pub today: NaiveDate,
+    read: Arc<Read>,
+    sums: Arc<Sums>,
+}
+
+impl Deref for Log {
+    type Target = Read;
+
+    fn deref(&self) -> &Read {
+        &self.read
+    }
 }
 
 /// Which source is believed when two entries cover the same minute: the lowest.
@@ -207,44 +249,45 @@ pub fn own_offset(calendar: &Calendar, entry: &Entry) -> Option<i32> {
     Some(entry.utc_offset_min).filter(|&offset| offset != calendar.offset_at(entry.start_at))
 }
 
-/// The days a stretch of an entry is in, with the part in each.
-fn split_by_day(
-    calendar: &Calendar,
-    entry: &Entry,
-    mut from: DateTime<Utc>,
+/// The day of a moment in an entry with its own offset, and when that day ends.
+fn day_and_end(calendar: &Calendar, at: DateTime<Utc>, offset: i32) -> (NaiveDate, DateTime<Utc>) {
+    let day = day_at_offset(at, offset, calendar.rollover());
+    (day, day_start_at_offset(day + Days::new(1), offset, calendar.rollover()))
+}
+
+/// The days a stretch of an entry is in, with the part in each. `offset` is
+/// that of [`own_offset`].
+fn split_by_day<'d>(
+    finder: &'d mut DayFinder<'_>,
+    offset: Option<i32>,
+    from: DateTime<Utc>,
     to: DateTime<Utc>,
-) -> Vec<(NaiveDate, DateTime<Utc>, DateTime<Utc>)> {
-    let offset = own_offset(calendar, entry);
-    let mut parts = Vec::new();
-    loop {
+) -> impl Iterator<Item = (NaiveDate, DateTime<Utc>, DateTime<Utc>)> + 'd {
+    let mut rest = Some(from);
+    std::iter::from_fn(move || {
+        let from = rest?;
         let (day, next) = match offset {
-            Some(offset) => {
-                let day = day_at_offset(from, offset, calendar.rollover());
-                (day, day_start_at_offset(day + Days::new(1), offset, calendar.rollover()))
-            }
-            None => {
-                let day = calendar.day_of(from);
-                (day, calendar.day_start(day + Days::new(1)))
-            }
+            Some(offset) => day_and_end(finder.calendar(), from, offset),
+            None => finder.day_and_end(from),
         };
-        parts.push((day, from, next.min(to)));
-        if next >= to {
-            return parts;
-        }
-        from = next;
-    }
+        rest = (next < to).then_some(next);
+        Some((day, from, next.min(to)))
+    })
 }
 
 /// Gives every moment to the entry with the surest source. Entries that are
 /// equally sure share it. `entries` have to be in the order they start.
-fn share_out(calendar: &Calendar, entries: &[Entry], now: DateTime<Utc>) -> Vec<Piece> {
+fn share_out(read: &Read, now: DateTime<Utc>) -> Vec<Piece> {
+    let entries = &read.entries;
+    let mut finder = DayFinder::new(&read.calendar);
     let ends: Vec<_> = entries.iter().map(|entry| entry.end_or(now)).collect();
     let mut cuts: Vec<_> = entries.iter().map(|entry| entry.start_at).chain(ends.iter().copied()).collect();
     cuts.sort_unstable();
     cuts.dedup();
 
-    let mut pieces = Vec::new();
+    let mut pieces = Vec::with_capacity(entries.len());
     let mut open: Vec<usize> = Vec::new();
+    let mut sharing: Vec<usize> = Vec::new();
     let mut next = 0;
     for cut in cuts.windows(2) {
         let (from, to) = (cut[0], cut[1]);
@@ -254,14 +297,14 @@ fn share_out(calendar: &Calendar, entries: &[Entry], now: DateTime<Utc>) -> Vec<
         }
         open.retain(|&index| ends[index] > from);
         let Some(surest) = open.iter().map(|&index| rank(entries[index].source)).min() else { continue };
-        let sharing: Vec<_> =
-            open.iter().copied().filter(|&index| rank(entries[index].source) == surest).collect();
+        sharing.clear();
+        sharing.extend(open.iter().copied().filter(|&index| rank(entries[index].source) == surest));
         for &index in &sharing {
             let entry = &entries[index];
             // Time a source left out is spread evenly over the entry.
             let length = seconds_between(entry.start_at, ends[index]);
             let counted = entry.seconds.map_or(1.0, |seconds| (seconds / length).min(1.0));
-            for (day, from, to) in split_by_day(calendar, entry, from, to) {
+            for (day, from, to) in split_by_day(&mut finder, read.offsets[index], from, to) {
                 let seconds = seconds_between(from, to) * counted / sharing.len() as f64;
                 pieces.push(Piece { entry: index, day, from, to, seconds });
             }
@@ -270,28 +313,43 @@ fn share_out(calendar: &Calendar, entries: &[Entry], now: DateTime<Utc>) -> Vec<
     pieces
 }
 
-impl Log {
-    pub fn read(conn: &Connection, now: DateTime<Utc>) -> anyhow::Result<Self> {
-        Self::of(conn, Facts::read(conn)?, now)
+impl Read {
+    /// `entries` are those that count, in any order.
+    pub fn new(conn: &Connection, mut entries: Vec<Arc<Entry>>) -> anyhow::Result<Self> {
+        entries.sort_by(|a, b| a.start_at.cmp(&b.start_at).then_with(|| a.id.cmp(&b.id)));
+        let old_notes = telly::leave_out_old_notes(conn, &mut entries)?;
+        let filed = Notes::read(conn)?.file(&mut entries);
+        let facts = Facts::besides(conn)?;
+        Ok(Self { filed, old_notes, ..Self::of(facts, entries) })
     }
 
-    /// The log as it would be if the running timer had never been started.
-    pub fn read_without_timer(conn: &Connection, now: DateTime<Utc>) -> anyhow::Result<Self> {
-        let mut facts = Facts::read(conn)?;
-        facts.entries.retain(|entry| entry.end_at.is_some());
-        Self::of(conn, facts, now)
-    }
-
-    fn of(conn: &Connection, mut facts: Facts, now: DateTime<Utc>) -> anyhow::Result<Self> {
-        let old_notes = telly::leave_out_old_notes(conn, &mut facts.entries)?;
-        let filed = Notes::read(conn)?.file(&mut facts.entries);
-        Ok(Self { filed, old_notes, ..Self::new(facts, now) })
+    /// `entries` are in the order they start.
+    fn of(facts: Facts, entries: Vec<Arc<Entry>>) -> Self {
+        let Facts { calendar, goals, day_chars, cards, rest, .. } = facts;
+        let offsets: Vec<_> = entries.iter().map(|entry| own_offset(&calendar, entry)).collect();
+        let mut finder = DayFinder::new(&calendar);
+        let began = entries.iter().zip(&offsets).map(|(entry, offset)| match offset {
+            Some(offset) => day_at_offset(entry.start_at, *offset, calendar.rollover()),
+            None => finder.day(entry.start_at),
+        });
+        Self {
+            began: began.collect(),
+            offsets,
+            calendar,
+            goals,
+            rest,
+            entries,
+            filed: Filed::default(),
+            old_notes: HashSet::new(),
+            day_chars,
+            cards,
+        }
     }
 
     /// Whether an entry was only a card on a note they had already. It adds
     /// nothing to its day, and is no part of it.
     pub fn is_old_note(&self, entry: &Entry) -> bool {
-        self.old_notes.contains(&entry.id)
+        !self.old_notes.is_empty() && self.old_notes.contains(&entry.id)
     }
 
     /// The activity an entry came with. It counts for `activity_id`.
@@ -304,18 +362,71 @@ impl Log {
         self.filed.titles.get(&entry.id).unwrap_or(&entry.title)
     }
 
-    /// Adds everything up. Needs no database.
-    pub fn new(facts: Facts, now: DateTime<Utc>) -> Self {
-        let Facts { calendar, goals, mut entries, day_chars, cards, rest } = facts;
-        entries.sort_by_key(|entry| entry.start_at);
-        let pieces = share_out(&calendar, &entries, now);
-        let mut days: BTreeMap<NaiveDate, Day> = BTreeMap::new();
+    /// Every entry that counts, in the order they start.
+    pub fn entries(&self) -> &[Arc<Entry>] {
+        &self.entries
+    }
 
+    /// The timer that is running.
+    pub fn timer(&self) -> Option<&Entry> {
+        self.entries.iter().find(|entry| entry.end_at.is_none()).map(Arc::as_ref)
+    }
+
+    /// The place of an entry in [`Self::entries`], which has to have it.
+    fn place_of(&self, entry: &Entry) -> usize {
+        let first = self.entries.partition_point(|other| other.start_at < entry.start_at);
+        let same = self.entries[first..].iter().position(|other| other.id == entry.id);
+        first + same.expect("the entry is one of this log")
+    }
+
+    /// The day an entry of this log began.
+    pub fn day_of(&self, entry: &Entry) -> NaiveDate {
+        self.began[self.place_of(entry)]
+    }
+
+    /// The day each entry began, in the same order.
+    pub fn began(&self) -> &[NaiveDate] {
+        &self.began
+    }
+
+    /// The offset of the entry in this place, if it brought its own.
+    pub fn own_offset(&self, index: usize) -> Option<i32> {
+        self.offsets[index]
+    }
+
+    /// Whether they chose to rest on a day. What they do then still counts.
+    pub fn is_rest(&self, day: NaiveDate) -> bool {
+        self.rest.contains(&day)
+    }
+}
+
+impl Sums {
+    /// Adds everything up.
+    fn of(read: &Read, now: DateTime<Utc>) -> Self {
+        let entries = &read.entries;
+        let pieces = share_out(read, now);
+        let mut days: BTreeMap<NaiveDate, Day> = BTreeMap::new();
+        // Nearly all of them are there already, so no text is made for those.
+        let add_source = |day: &mut Day, source: &str| {
+            if !day.sources.contains(source) {
+                day.sources.insert(source.to_owned());
+            }
+        };
+
+        let mut counted = vec![0.0; entries.len()];
         let mut time: BTreeMap<NaiveDate, BTreeMap<&str, f64>> = BTreeMap::new();
-        for piece in pieces.iter().filter(|piece| piece.seconds > 0.0) {
-            let entry = &entries[piece.entry];
-            *time.entry(piece.day).or_default().entry(&entry.activity_id).or_default() += piece.seconds;
-            days.entry(piece.day).or_default().sources.insert(entry.source.as_str().to_owned());
+        for of_day in pieces.chunk_by(|one, next| one.day == next.day) {
+            for piece in of_day.iter().filter(|piece| piece.seconds > 0.0) {
+                counted[piece.entry] += piece.seconds;
+            }
+            let mut of_day = of_day.iter().filter(|piece| piece.seconds > 0.0).peekable();
+            let Some(first) = of_day.peek() else { continue };
+            let (time, day) = (time.entry(first.day).or_default(), days.entry(first.day).or_default());
+            for piece in of_day {
+                let entry = &entries[piece.entry];
+                *time.entry(&entry.activity_id).or_default() += piece.seconds;
+                add_source(day, entry.source.as_str());
+            }
         }
         for (day, activities) in time {
             let day = days.entry(day).or_default();
@@ -328,12 +439,12 @@ impl Log {
         // Characters and cards belong to the days an entry is in, by its
         // minutes there.
         let mut amounts = Vec::new();
-        let read = |entry: &Entry| entry.chars > 0 || entry.cards_mined > 0;
-        for (index, entry) in entries.iter().enumerate().filter(|(_, entry)| read(entry)) {
+        let mut finder = DayFinder::new(&read.calendar);
+        let has_any = |entry: &Entry| entry.chars > 0 || entry.cards_mined > 0;
+        for (index, entry) in entries.iter().enumerate().filter(|(_, entry)| has_any(entry)) {
             let end = entry.end_or(now);
             let length = seconds_between(entry.start_at, end);
-            let shares: Vec<_> = split_by_day(&calendar, entry, entry.start_at, end)
-                .into_iter()
+            let shares: Vec<_> = split_by_day(&mut finder, read.offsets[index], entry.start_at, end)
                 .map(|(day, from, to)| {
                     ((day, from, to), if length > 0.0 { seconds_between(from, to) / length } else { 1.0 })
                 })
@@ -352,38 +463,77 @@ impl Log {
                 let day = days.entry(day).or_default();
                 day.characters += characters;
                 day.cards_mined += cards;
-                day.sources.insert(entry.source.as_str().to_owned());
+                add_source(day, entry.source.as_str());
             }
         }
-        for (day, source, characters) in day_chars {
-            let day = days.entry(day).or_default();
+        for (day, source, characters) in &read.day_chars {
+            let day = days.entry(*day).or_default();
             day.characters += characters;
-            day.sources.insert(source);
+            add_source(day, source);
         }
-        for (day, cards) in cards {
-            let day = days.entry(day).or_default();
-            day.cards = cards;
-            day.sources.insert(Source::Anki.as_str().to_owned());
+        for (day, cards) in &read.cards {
+            let day = days.entry(*day).or_default();
+            day.cards = *cards;
+            add_source(day, Source::Anki.as_str());
         }
+        Self { pieces, counted, amounts, days }
+    }
+}
 
-        let today = calendar.day_of(now);
-        Self {
-            today,
-            goals,
-            rest,
-            calendar,
-            now,
-            entries,
-            filed: Filed::default(),
-            old_notes: HashSet::new(),
-            pieces,
-            amounts,
-            days,
+impl Log {
+    /// Reads the log and adds it up. A call that has a [`crate::kept::Store`]
+    /// asks that for it, which does so only if something has changed.
+    pub fn read(conn: &Connection, now: DateTime<Utc>) -> anyhow::Result<Self> {
+        let entries = db::rows_that_count(conn)?.into_iter().map(|(_, entry)| Arc::new(entry));
+        Ok(Self::of(Arc::new(Read::new(conn, entries.collect())?), now))
+    }
+
+    /// Adds everything up. Needs no database.
+    pub fn new(mut facts: Facts, now: DateTime<Utc>) -> Self {
+        let mut entries: Vec<_> = facts.entries.drain(..).map(Arc::new).collect();
+        entries.sort_by_key(|entry| entry.start_at);
+        Self::of(Arc::new(Read::of(facts, entries)), now)
+    }
+
+    pub fn of(read: Arc<Read>, now: DateTime<Utc>) -> Self {
+        Self { now, today: read.calendar.day_of(now), sums: Arc::new(Sums::of(&read, now)), read }
+    }
+
+    /// The same log at another time. Without a timer, only today is another.
+    pub fn at(&self, now: DateTime<Utc>) -> Self {
+        if now != self.now && self.timer().is_some() {
+            return Self::of(self.read.clone(), now);
         }
+        Self { now, today: self.calendar.day_of(now), ..self.clone() }
+    }
+
+    /// The log as it would be if the running timer had never been started.
+    pub fn without_timer(&self) -> Self {
+        let read = &*self.read;
+        let stopped = |index: &usize| read.entries[*index].end_at.is_some();
+        let stopped: Vec<_> = (0..read.entries.len()).filter(stopped).collect();
+        let read = Read {
+            calendar: read.calendar.clone(),
+            goals: read.goals.clone(),
+            rest: read.rest.clone(),
+            entries: stopped.iter().map(|&index| read.entries[index].clone()).collect(),
+            offsets: stopped.iter().map(|&index| read.offsets[index]).collect(),
+            began: stopped.iter().map(|&index| read.began[index]).collect(),
+            filed: read.filed.clone(),
+            old_notes: read.old_notes.clone(),
+            day_chars: read.day_chars.clone(),
+            cards: read.cards.clone(),
+        };
+        Self::of(Arc::new(read), self.now)
+    }
+
+    /// Whether both are the same log at the same time, without comparing them.
+    pub fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.sums, &other.sums)
     }
 
     pub fn day(&self, day: NaiveDate) -> Day {
-        self.days.get(&day).cloned().unwrap_or_default()
+        self.sums.days.get(&day).cloned().unwrap_or_default()
     }
 
     /// The time of a day by the hour it was in, counted from the start of the
@@ -391,7 +541,7 @@ impl Log {
     pub fn hours(&self, day: NaiveDate) -> BTreeMap<i64, BTreeMap<String, i64>> {
         let start = self.calendar.day_start(day);
         let mut exact: BTreeMap<(i64, &str), f64> = BTreeMap::new();
-        for piece in self.pieces.iter().filter(|piece| piece.day == day && piece.seconds > 0.0) {
+        for piece in self.sums.pieces.iter().filter(|piece| piece.day == day && piece.seconds > 0.0) {
             let activity = self.entries[piece.entry].activity_id.as_str();
             let length = seconds_between(piece.from, piece.to);
             let mut from = piece.from;
@@ -413,13 +563,14 @@ impl Log {
 
     /// Every day with anything on it.
     pub fn days(&self) -> &BTreeMap<NaiveDate, Day> {
-        &self.days
+        &self.sums.days
     }
 
     /// All of the time that counts, in order. It adds up to that of the days.
     pub fn parts(&self) -> impl Iterator<Item = Part<'_>> {
-        self.pieces.iter().filter(|piece| piece.seconds > 0.0).map(|piece| Part {
+        self.sums.pieces.iter().filter(|piece| piece.seconds > 0.0).map(|piece| Part {
             entry: &self.entries[piece.entry],
+            index: piece.entry,
             day: piece.day,
             from: piece.from,
             to: piece.to,
@@ -429,8 +580,9 @@ impl Log {
 
     /// Every entry with characters, on each day it is in.
     pub fn amounts(&self) -> impl Iterator<Item = Characters<'_>> {
-        self.amounts.iter().filter(|amount| amount.characters > 0).map(|amount| Characters {
+        self.sums.amounts.iter().filter(|amount| amount.characters > 0).map(|amount| Characters {
             entry: &self.entries[amount.entry],
+            index: amount.entry,
             day: amount.day,
             from: amount.from,
             to: amount.to,
@@ -439,23 +591,20 @@ impl Log {
         })
     }
 
-    /// Every entry that counts, in the order they start.
-    pub fn entries(&self) -> &[Entry] {
-        &self.entries
-    }
-
     /// What the entries add to each day. An entry can be in there several
     /// times for one day, and one that adds nothing isn't in there.
     pub fn shares(&self) -> impl Iterator<Item = Share<'_>> {
-        let time = self.pieces.iter().filter(|piece| piece.seconds > 0.0).map(|piece| Share {
+        let time = self.sums.pieces.iter().filter(|piece| piece.seconds > 0.0).map(|piece| Share {
             entry: &self.entries[piece.entry],
+            index: piece.entry,
             day: piece.day,
             seconds: piece.seconds,
             characters: 0,
             cards_mined: 0,
         });
-        time.chain(self.amounts.iter().map(|amount| Share {
+        time.chain(self.sums.amounts.iter().map(|amount| Share {
             entry: &self.entries[amount.entry],
+            index: amount.entry,
             day: amount.day,
             seconds: 0.0,
             characters: amount.characters,
@@ -463,46 +612,44 @@ impl Log {
         }))
     }
 
-    /// The seconds each entry adds to the log, by its ID. Those that add none
-    /// aren't in there.
-    pub fn counted(&self) -> HashMap<&str, f64> {
-        let mut counted = HashMap::new();
-        for piece in &self.pieces {
-            *counted.entry(self.entries[piece.entry].id.as_str()).or_default() += piece.seconds;
-        }
-        counted
+    /// The seconds that each entry adds to the log, in the same order.
+    pub fn counted(&self) -> &[f64] {
+        &self.sums.counted
     }
 
-    /// The day an entry began.
-    pub fn day_of(&self, entry: &Entry) -> NaiveDate {
-        split_by_day(&self.calendar, entry, entry.start_at, entry.start_at)[0].0
+    /// The seconds that an entry of this log adds to it.
+    pub fn counted_of(&self, entry: &Entry) -> f64 {
+        self.sums.counted[self.place_of(entry)]
     }
 
     /// The first day with anything on it.
     pub fn first_day(&self) -> Option<NaiveDate> {
-        self.days.keys().next().copied()
-    }
-
-    /// The timer that is running.
-    pub fn timer(&self) -> Option<&Entry> {
-        self.entries.iter().find(|entry| entry.end_at.is_none())
+        self.sums.days.keys().next().copied()
     }
 
     /// The entries of a day, with the seconds each one adds to it.
     pub fn entries_on(&self, day: NaiveDate) -> Vec<(&Entry, i64)> {
         let mut found: BTreeMap<usize, f64> = BTreeMap::new();
-        for piece in self.pieces.iter().filter(|piece| piece.day == day) {
+        for piece in self.sums.pieces.iter().filter(|piece| piece.day == day) {
             *found.entry(piece.entry).or_default() += piece.seconds;
         }
         // One that adds no time, because a surer one covers it, is still
         // something they did that day.
-        for (index, entry) in self.entries.iter().enumerate().filter(|(_, entry)| !self.is_old_note(entry)) {
-            let within = split_by_day(&self.calendar, entry, entry.start_at, entry.end_or(self.now));
-            if within.iter().any(|part| part.0 == day) {
+        // No clock on Earth is this far from another, so most need no closer look.
+        let start = self.calendar.day_start(day);
+        let near = start - Duration::days(3)..start + Duration::days(4);
+        let mut finder = DayFinder::new(&self.calendar);
+        for (index, entry) in self.entries.iter().enumerate() {
+            let end = entry.end_or(self.now);
+            if entry.start_at >= near.end || end < near.start || self.is_old_note(entry) {
+                continue;
+            }
+            let mut within = split_by_day(&mut finder, self.offsets[index], entry.start_at, end);
+            if within.any(|part| part.0 == day) {
                 found.entry(index).or_default();
             }
         }
-        round_together(found).map(|(index, seconds)| (&self.entries[index], seconds)).collect()
+        round_together(found).map(|(index, seconds)| (&*self.entries[index], seconds)).collect()
     }
 
     /// The target of a goal on a day. No activity means all Japanese.
@@ -518,12 +665,7 @@ impl Log {
     /// Whether a day reached the daily goal. Without one, a minute is enough.
     pub fn reached(&self, day: NaiveDate) -> bool {
         let minutes = self.target(GoalKind::DailyMinutes, None, day).unwrap_or(1);
-        self.days.get(&day).is_some_and(|total| total.seconds >= minutes * 60)
-    }
-
-    /// Whether they chose to rest on a day. What they do then still counts.
-    pub fn is_rest(&self, day: NaiveDate) -> bool {
-        self.rest.contains(&day)
+        self.sums.days.get(&day).is_some_and(|total| total.seconds >= minutes * 60)
     }
 
     /// The rest days of a span, both ends included.
@@ -548,10 +690,10 @@ impl Log {
 
     /// When a day got to this many seconds.
     pub fn moment_with(&self, day: NaiveDate, seconds: i64) -> Option<DateTime<Utc>> {
-        if self.days.get(&day)?.seconds < seconds {
+        if self.sums.days.get(&day)?.seconds < seconds {
             return None;
         }
-        let pieces: Vec<_> = self.pieces.iter().filter(|piece| piece.day == day).collect();
+        let pieces: Vec<_> = self.sums.pieces.iter().filter(|piece| piece.day == day).collect();
         let mut before = pieces.iter().map(|piece| piece.from).min()?;
         let mut after = pieces.iter().map(|piece| piece.to).max()?;
         while after - before > Duration::milliseconds(1) {
@@ -565,7 +707,7 @@ impl Log {
     /// The end of the last entry on a day. If nothing on it has a time, the
     /// end of the day, or now.
     pub fn last_moment(&self, day: NaiveDate) -> DateTime<Utc> {
-        let last = self.pieces.iter().filter(|piece| piece.day == day).map(|piece| piece.to).max();
+        let last = self.sums.pieces.iter().filter(|piece| piece.day == day).map(|piece| piece.to).max();
         let end = self.calendar.day_start(day + Days::new(1)) - Duration::seconds(1);
         last.unwrap_or(end).min(self.now)
     }
@@ -573,7 +715,7 @@ impl Log {
     /// The seconds of each week with time in it, by its Monday.
     fn weeks(&self) -> BTreeMap<NaiveDate, i64> {
         let mut weeks = BTreeMap::new();
-        for (&day, total) in self.days.range(..=self.today).filter(|(_, total)| total.seconds > 0) {
+        for (&day, total) in self.sums.days.range(..=self.today).filter(|(_, total)| total.seconds > 0) {
             *weeks.entry(week_start(day)).or_default() += total.seconds;
         }
         weeks
@@ -624,13 +766,18 @@ impl Log {
         days
     }
 
+    /// The time of several days together, both ends included.
+    pub fn seconds(&self, from: NaiveDate, to: NaiveDate) -> i64 {
+        if from > to { 0 } else { self.sums.days.range(from..=to).map(|(_, day)| day.seconds).sum() }
+    }
+
     /// Several days together, both ends included.
     pub fn sum(&self, from: NaiveDate, to: NaiveDate) -> Sum {
         let mut sum = Sum::default();
         if from > to {
             return sum;
         }
-        for (&day, total) in self.days.range(from..=to) {
+        for (&day, total) in self.sums.days.range(from..=to) {
             sum.seconds += total.seconds;
             sum.characters += total.characters;
             sum.cards += total.cards;
@@ -680,16 +827,15 @@ impl Log {
             parts.cards_mined += cards_mined;
             parts.last_day = parts.last_day.max(day);
         };
-        for piece in self.pieces.iter().filter(|piece| piece.seconds > 0.0) {
+        for piece in self.sums.pieces.iter().filter(|piece| piece.seconds > 0.0) {
             add(piece.entry, piece.day, piece.seconds, 0, 0);
         }
-        for amount in &self.amounts {
+        for amount in &self.sums.amounts {
             add(amount.entry, amount.day, 0.0, amount.characters, amount.cards_mined);
         }
         if only_cards {
-            for (index, entry) in self.entries.iter().enumerate().filter(|(_, entry)| self.is_old_note(entry))
-            {
-                add(index, self.day_of(entry), 0.0, 0, 0);
+            for (index, _) in self.entries.iter().enumerate().filter(|(_, entry)| self.is_old_note(entry)) {
+                add(index, self.began[index], 0.0, 0, 0);
             }
         } else {
             found.retain(|_, parts| parts.seconds > 0.0 || parts.characters > 0);
@@ -722,7 +868,7 @@ impl Log {
         }
         let since_start = self.now - self.calendar.day_start(self.today);
         let point = self.calendar.day_start(day) + since_start;
-        let pieces = self.pieces.iter().filter(|piece| piece.day == day);
+        let pieces = self.sums.pieces.iter().filter(|piece| piece.day == day);
         self.sum(from, day - Days::new(1)).seconds + seconds_until(pieces, point).round() as i64
     }
 }

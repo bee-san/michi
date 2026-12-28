@@ -2,6 +2,7 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
@@ -19,10 +20,11 @@ use crate::entries;
 use crate::error::{Error, Result};
 use crate::facts::Known;
 use crate::fields::refuse;
+use crate::kept::Store;
 use crate::lookup::plain;
 use crate::model::{Activity, Entry};
 use crate::speed::{Kind, LEAST, LEAST_LONGER, of_entry};
-use crate::titles::{self, Notes, Title};
+use crate::titles::{self, Title};
 use crate::totals::Log;
 
 /// How many sessions an answer has if nothing was sent, and at most.
@@ -36,14 +38,14 @@ const MOST_ON_TODAY: usize = 8;
 pub struct Shelf<'a> {
     log: &'a Log,
     activities: &'a [Activity],
-    titles: Vec<Title<'a>>,
-    known: Known,
+    titles: Arc<Vec<Title>>,
+    known: Arc<Known>,
 }
 
 impl<'a> Shelf<'a> {
-    pub fn read(conn: &Connection, log: &'a Log, activities: &'a [Activity]) -> Result<Self> {
-        let titles = titles::titles(log, activities, &Notes::read(conn)?);
-        Ok(Self { log, activities, titles, known: Known::read(conn)? })
+    pub fn read(conn: &Store, log: &'a Log, activities: &'a [Activity]) -> Result<Self> {
+        let titles = conn.titles(log, activities)?;
+        Ok(Self { log, activities, titles, known: conn.known()? })
     }
 
     /// Says which title something belongs to, and what that looks like.
@@ -53,12 +55,8 @@ impl<'a> Shelf<'a> {
     }
 
     pub fn mark_entries<'e>(&self, answers: impl IntoIterator<Item = (&'e mut Value, &'e Entry)>) {
-        let mut of = HashMap::new();
-        for title in &self.titles {
-            of.extend(title.sessions.iter().map(|entry| (entry.id.as_str(), title)));
-        }
         for (answer, entry) in answers {
-            self.mark(answer, of.get(entry.id.as_str()).copied());
+            self.mark(answer, self.titles.iter().find(|title| title.has_session(entry)));
         }
     }
 
@@ -212,11 +210,10 @@ impl<'a> Shelf<'a> {
     /// What Today opens with, each title with its last session.
     pub fn on_today(&self) -> Vec<Value> {
         let kinds = titles::kinds(self.log, self.activities);
-        let counted = self.log.counted();
         let shown = titles::on_today(&self.titles, self.log, self.activities);
         let json = |title: &Title| {
             let mut answer = whole_json(title, &kinds, self.activities, &self.known, self.log.today);
-            answer["session"] = session_json(self.log, self.activities, &counted, title.last_session());
+            answer["session"] = session_json(self.log, self.activities, title.last_session());
             answer
         };
         shown.into_iter().take(MOST_ON_TODAY).map(json).collect()
@@ -238,13 +235,13 @@ fn written(origin: &Origin) -> String {
 /// Finds the title of the log that a tag means. Tags have no spaces and few
 /// signs, so only letters and digits are compared, first with the names in the
 /// log and then with those that a site knows.
-struct Tagged<'t, 'a> {
+struct Tagged<'t> {
     /// By whether it is watched, and the name. `None` if several titles fit.
-    by_name: [HashMap<(bool, String), Option<&'t Title<'a>>>; 2],
+    by_name: [HashMap<(bool, String), Option<&'t Title>>; 2],
 }
 
-impl<'t, 'a> Tagged<'t, 'a> {
-    fn new(titles: &'t [Title<'a>], activities: &[Activity], known: &Known) -> Self {
+impl<'t> Tagged<'t> {
+    fn new(titles: &'t [Title], activities: &[Activity], known: &Known) -> Self {
         let mut by_name = [HashMap::new(), HashMap::new()];
         for title in titles {
             let activity = activities.iter().find(|activity| activity.id == title.activity_id);
@@ -263,7 +260,7 @@ impl<'t, 'a> Tagged<'t, 'a> {
         Self { by_name }
     }
 
-    fn title(&self, origin: &Origin) -> Option<&'t Title<'a>> {
+    fn title(&self, origin: &Origin) -> Option<&'t Title> {
         // GSM takes the name of the window: “千恋＊万花(FullHD)”.
         let bare = origin.name.split(['(', '（']).next().unwrap_or_default();
         [origin.name.as_str(), bare]
@@ -277,10 +274,10 @@ impl<'t, 'a> Tagged<'t, 'a> {
 }
 
 /// An entry of a title, with its day and its speed.
-fn session_json(log: &Log, activities: &[Activity], counted: &HashMap<&str, f64>, entry: &Entry) -> Value {
+fn session_json(log: &Log, activities: &[Activity], entry: &Entry) -> Value {
     let mut answer = entries::json(entry, activities, log.now);
     answer["day"] = json!(log.day_of(entry));
-    answer["counted"] = json!(counted.get(entry.id.as_str()).map_or(0, |seconds| seconds.round() as i64));
+    answer["counted"] = json!(log.counted_of(entry).round() as i64);
     answer["speed"] = json!(of_entry(entry, activities));
     answer
 }
@@ -359,12 +356,12 @@ fn whole_json(
 
 pub async fn titles(State(app): State<App>, Params(params): Params) -> Result<Json<Value>> {
     params.finish()?;
-    app.run(|conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(|conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let kinds = titles::kinds(&log, &activities);
-        let all = titles::titles(&log, &activities, &Notes::read(conn)?);
-        let known = Known::read(conn)?;
+        let all = conn.titles(&log, &activities)?;
+        let known = conn.known()?;
         let json = |title| title_json(title, &kinds, &activities, &known, log.today);
         let (listed, others): (Vec<_>, Vec<_>) = all.iter().partition(|title| title.listed);
         let listed: Vec<_> = listed.into_iter().map(json).collect();
@@ -375,18 +372,13 @@ pub async fn titles(State(app): State<App>, Params(params): Params) -> Result<Js
 }
 
 /// One title as `/titles` has it, with its facts.
-pub fn one(conn: &Connection, now: chrono::DateTime<Utc>, id: &str) -> Result<Json<Value>> {
-    let log = Log::read(conn, now)?;
+pub fn one(conn: &Store, now: chrono::DateTime<Utc>, id: &str) -> Result<Json<Value>> {
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
-    let all = titles::titles(&log, &activities, &Notes::read(conn)?);
+    let all = conn.titles(&log, &activities)?;
     let title = titles::find(&all, id)?;
-    Ok(Json(whole_json(
-        title,
-        &titles::kinds(&log, &activities),
-        &activities,
-        &Known::read(conn)?,
-        log.today,
-    )))
+    let known = conn.known()?;
+    Ok(Json(whole_json(title, &titles::kinds(&log, &activities), &activities, &known, log.today)))
 }
 
 /// Few enough rows to look at.
@@ -420,10 +412,10 @@ pub async fn title(
     {
         return Err(refuse("by", &by.clone().into(), "Send day, week or month."));
     }
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
-        let all = titles::titles(&log, &activities, &Notes::read(conn)?);
+        let all = conn.titles(&log, &activities)?;
         let title = titles::find(&all, &id)?;
         let (from, to) = stretch(title, from, to)?;
         let by = by.unwrap_or_else(|| usual_rows(from, to).to_owned());
@@ -451,7 +443,7 @@ pub async fn title(
         });
         let rows: Vec<_> = rows.collect();
         let kinds = titles::kinds(&log, &activities);
-        let known = Known::read(conn)?;
+        let known = conn.known()?;
         let mut answer = whole_json(title, &kinds, &activities, &known, log.today);
         let tagged = Tagged::new(&all, &activities, &known);
         let cards = anki::origins(conn)?
@@ -487,23 +479,21 @@ pub async fn sessions(
             number.ok_or_else(|| refuse("most", &most.into(), &what))?
         }
     };
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
-        let all = titles::titles(&log, &activities, &Notes::read(conn)?);
+        let all = conn.titles(&log, &activities)?;
         let title = titles::find(&all, &id)?;
         let (from, to) = stretch(title, from, to)?;
         let sessions: Vec<_> = title
             .sessions
             .iter()
             .rev()
-            .map(|entry| (*entry, log.day_of(entry)))
+            .map(|entry| (entry, log.day_of(entry)))
             .filter(|(_, day)| (from..=to).contains(day))
             .collect();
-        let counted = log.counted();
         let shown = sessions.iter().take(most as usize);
-        let shown: Vec<_> =
-            shown.map(|(entry, _)| session_json(&log, &activities, &counted, entry)).collect();
+        let shown: Vec<_> = shown.map(|(entry, _)| session_json(&log, &activities, entry)).collect();
         Ok(Json(json!({
             "from": from,
             "to": to,

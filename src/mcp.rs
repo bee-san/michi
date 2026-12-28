@@ -33,6 +33,7 @@ use crate::api::App;
 use crate::db;
 use crate::error::Result;
 use crate::fields::Fields;
+use crate::kept::Store;
 
 /// The largest request. The longest one a tool needs is under 3 KB.
 const LIMIT: usize = 64 << 10;
@@ -100,7 +101,7 @@ impl ServerHandler for Server {
         let caller = caller(&context)?;
         let activities = self
             .app
-            .run(|conn, _| Ok(db::activities(conn)?))
+            .look(|conn, _| Ok(db::activities(conn)?))
             .await
             .map_err(|error| ErrorData::internal_error(error.message, None))?;
         let tools = list::tools(&activities)
@@ -135,6 +136,7 @@ impl Server {
             return Err(crate::error::Error::new(axum::http::StatusCode::FORBIDDEN, access::READ_ONLY));
         }
         let fields = Fields::from_item(arguments, "arguments")?;
-        self.app.run(move |conn, now| (tool.run)(conn, now, caller.device_id, fields)).await
+        let run = move |conn: &mut Store, now| (tool.run)(conn, now, caller.device_id, fields);
+        if tool.only_reads { self.app.look(run).await } else { self.app.run(run).await }
     }
 }

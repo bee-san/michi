@@ -71,8 +71,8 @@ fn faster_json(faster: &Faster) -> Value {
 
 pub async fn speed(State(app): State<App>, params: Params) -> Result<Json<Value>> {
     let stretch = Stretch::take(params)?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let (from, to, periods) = stretch.periods(&log)?;
         let least = if stretch.by == "day" { LEAST } else { LEAST_LONGER };

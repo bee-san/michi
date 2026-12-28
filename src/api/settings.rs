@@ -29,7 +29,7 @@ fn settings_json(conn: &Connection, now: DateTime<Utc>) -> Result<Json<Value>> {
 }
 
 pub async fn settings(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, now| settings_json(conn, now)).await
+    app.look(|conn, now| settings_json(conn, now)).await
 }
 
 /// Another time zone holds from now on, for when they have flown somewhere.
@@ -101,7 +101,7 @@ fn device_json(conn: &Connection, device: &Device) -> Result<Value> {
 }
 
 pub async fn devices(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, _| {
+    app.look(|conn, _| {
         let all = devices::devices(conn)?;
         let all = all.iter().map(|device| device_json(conn, device)).collect::<Result<Vec<_>>>()?;
         Ok(Json(json!({ "devices": all })))
@@ -133,7 +133,7 @@ fn decks_json(conn: &Connection) -> Result<Vec<Value>> {
 }
 
 pub async fn decks(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, _| Ok(Json(json!({ "decks": decks_json(conn)? })))).await
+    app.look(|conn, _| Ok(Json(json!({ "decks": decks_json(conn)? })))).await
 }
 
 pub async fn change_deck(
@@ -192,7 +192,7 @@ fn note_types_json(conn: &Connection) -> Result<Vec<Value>> {
 }
 
 pub async fn note_types(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, _| Ok(Json(json!({ "note_types": note_types_json(conn)? })))).await
+    app.look(|conn, _| Ok(Json(json!({ "note_types": note_types_json(conn)? })))).await
 }
 
 pub async fn change_note_type(

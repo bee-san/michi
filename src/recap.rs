@@ -154,7 +154,7 @@ pub fn better(
         if ends(other).1 < first {
             break None;
         }
-        let seconds = log.sum(other, ends(other).1).seconds;
+        let seconds = log.seconds(other, ends(other).1);
         if seconds >= week.seconds {
             break Some(other);
         }

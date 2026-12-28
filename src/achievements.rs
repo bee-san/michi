@@ -346,7 +346,7 @@ const NEAREST: usize = 3;
 pub struct Sources<'a> {
     pub log: &'a Log,
     pub activities: &'a [Activity],
-    pub titles: &'a [Title<'a>],
+    pub titles: &'a [Title],
     pub known: &'a Known,
 }
 
@@ -417,7 +417,7 @@ fn on_the_clock(log: &Log, hours: Range<u32>, wanted: impl Fn(&Entry) -> bool) -
 
 /// The titles that achievements are about: “Netflix” or “Manga” is time, but no
 /// title.
-fn real_titles<'t>(from: &Sources<'t>) -> Vec<&'t Title<'t>> {
+fn real_titles<'t>(from: &Sources<'t>) -> Vec<&'t Title> {
     let is_one = |title: &&Title| title.listed && !from.known.is_general(title, from.activities);
     from.titles.iter().filter(is_one).collect()
 }
@@ -512,11 +512,11 @@ fn course(
             of_kind(kind).filter_map(|title| Some((title.finished()?, 1, Some(title.id.clone())))).collect(),
         ),
         M::EarlyMorning => {
-            let early = log.entries().iter().filter(|entry| {
+            let early = log.entries().iter().zip(log.began()).filter(|(entry, _)| {
                 let clock = entry.start_at + Duration::minutes(entry.utc_offset_min.into());
                 (4..6).contains(&clock.hour()) && entry.seconds.is_some_and(|seconds| seconds >= 60.0)
             });
-            Course::best(early.map(|entry| (log.day_of(entry), 1)))
+            Course::best(early.map(|(_, day)| (*day, 1)))
         }
         M::AfterBreak => Course::best(breaks(with_time())),
         M::TitleAgain => {
@@ -717,9 +717,11 @@ fn progress(log: &Log, measure: Measure, done: i64, target: i64) -> Option<Progr
         }
     };
     let mut text = format!("{} of {}", crate::progress::grouped(done), amount(target, one, more));
-    let longest = log.streak().longest;
-    if measure == M::Streak && longest > done {
-        text = format!("{text}. The longest so far: {}", crate::progress::grouped(longest));
+    if measure == M::Streak {
+        let longest = log.streak().longest;
+        if longest > done {
+            text = format!("{text}. The longest so far: {}", crate::progress::grouped(longest));
+        }
     }
     Some(Progress { done, target, text })
 }
@@ -803,13 +805,15 @@ pub fn update(conn: &Connection, from: &Sources) -> anyhow::Result<Vec<Standing>
     let looked_for = db::setting(conn, LOOKED_FOR)?.unwrap_or_default();
     let all_keys = keys();
     let mut found = new(&standings);
-    if found.is_empty() && since.is_some() && looked_for == all_keys {
+    let nothing_new = found.is_empty() && since.is_some() && looked_for == all_keys;
+    // While an import is writing, they wait for the next look.
+    if nothing_new || !conn.is_autocommit() {
         return Ok(standings);
     }
     // A timer that was forgotten can still be corrected, and an achievement
     // stays for good. So a running one doesn't count until it is stopped.
     if !found.is_empty() && log.timer().is_some() {
-        let stopped = Log::read_without_timer(conn, log.now)?;
+        let stopped = log.without_timer();
         let titles = titles::titles(&stopped, from.activities, &Notes::read(conn)?);
         found = new(&look(conn, &Sources { log: &stopped, titles: &titles, ..*from })?);
     }

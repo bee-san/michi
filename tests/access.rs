@@ -8,6 +8,7 @@ use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, header};
 use chrono::{DateTime, Utc};
 use michi::api::{self, App};
+use michi::kept::Store;
 use michi::{db, devices};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -155,7 +156,7 @@ impl Site {
 
     /// Every row of every table.
     async fn everything(&self) -> BTreeMap<String, Vec<String>> {
-        let read = |conn: &mut Connection, _| {
+        let read = |conn: &mut Store, _| {
             let tables: Vec<String> = conn
                 .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")?
                 .query_map([], |row| row.get(0))?

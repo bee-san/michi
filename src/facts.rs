@@ -185,7 +185,7 @@ impl Facts {
 }
 
 /// A picture that is there, without its bytes.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct Kept {
     tag: String,
     width: u32,
@@ -195,7 +195,7 @@ struct Kept {
     colours: Option<Colours>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Row {
     pub source: Option<Origin>,
     pub facts: Option<Facts>,
@@ -208,7 +208,7 @@ pub struct Row {
 }
 
 /// What is known about all titles.
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Known(HashMap<String, Row>);
 
 impl Known {
@@ -252,18 +252,18 @@ impl Known {
         .map(Self)
     }
 
-    fn rows<'a>(&'a self, title: &'a Title<'_>) -> impl Iterator<Item = (&'a str, &'a Row)> {
+    fn rows<'a>(&'a self, title: &'a Title) -> impl Iterator<Item = (&'a str, &'a Row)> {
         title.ids().into_iter().filter_map(|id| self.0.get(id).map(|row| (id, row)))
     }
 
     /// The row that decides about the facts: the title's own, or else that of
     /// a name joined to it. “None of these” decides too.
-    pub fn facts_row<'a>(&'a self, title: &'a Title<'_>) -> Option<&'a Row> {
+    pub fn facts_row<'a>(&'a self, title: &'a Title) -> Option<&'a Row> {
         self.rows(title).map(|(_, row)| row).find(|row| row.facts.is_some() || row.chosen)
     }
 
     /// The same for the cover.
-    fn cover_row<'a>(&'a self, title: &'a Title<'_>) -> Option<(&'a str, &'a Row)> {
+    fn cover_row<'a>(&'a self, title: &'a Title) -> Option<(&'a str, &'a Row)> {
         self.rows(title).find(|(_, row)| row.cover.is_some() || row.chosen)
     }
 
@@ -283,7 +283,8 @@ impl Known {
             titles::is_games(activity)
                 || activity.builtin.as_deref().is_some_and(|builtin| builtin != "study")
         });
-        self.cover_json(title).is_null() && (!has_titles || titles::is_general(&title.name))
+        let has_cover = self.cover_row(title).is_some_and(|(_, row)| row.picture.is_some());
+        !has_cover && (!has_titles || titles::is_general(&title.name))
     }
 
     pub fn cover_json(&self, title: &Title) -> Value {

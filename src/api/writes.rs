@@ -212,7 +212,7 @@ pub async fn ingest(
         app.read_anki(true, caller.device_id).await?.unwrap_or_default()
     } else {
         let words = app.words.clone();
-        app.run(move |conn, now| {
+        app.job(move |conn, now| {
             let batch = Batch { payload, device_id: caller.device_id, now, words };
             ingest::run(conn, source, reader, &batch)
         })

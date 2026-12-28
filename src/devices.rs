@@ -87,7 +87,9 @@ pub fn seen(conn: &Connection, token: &str, now: DateTime<Utc>) -> rusqlite::Res
         })
         .optional()?;
     let Some((device, last_seen)) = found else { return Ok(None) };
-    if last_seen.is_none_or(|seen| now - seen >= Duration::minutes(1)) {
+    let is_old = last_seen.is_none_or(|seen| now - seen >= Duration::minutes(1));
+    // Not while an import is writing: the next call notes it.
+    if is_old && conn.is_autocommit() {
         conn.execute(
             "UPDATE devices SET last_seen_at = ?2 WHERE id = ?1",
             params![device.id, utc_text(now)],

@@ -128,8 +128,8 @@ pub async fn series(State(app): State<App>, mut params: Params) -> Result<Json<V
         }
     };
     let stretch = Stretch::take(params)?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let (from, to, periods) = stretch.periods(&log)?;
         let by = stretch.by;
         let activities = db::activities(conn)?;

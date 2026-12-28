@@ -10,7 +10,7 @@ use std::ops::AddAssign;
 use chrono::{DateTime, Days, NaiveDate, Utc};
 
 use crate::model::{Activity, Entry, Source};
-use crate::totals::{Log, own_offset};
+use crate::totals::Log;
 
 const MINUTE: f64 = 60.0;
 const HOUR: f64 = 3600.0;
@@ -79,7 +79,7 @@ pub fn of_entry(entry: &Entry, activities: &[Activity]) -> Option<i64> {
 }
 
 /// What was read on each day.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ReadOn(BTreeMap<NaiveDate, Amount>);
 
 impl ReadOn {
@@ -162,7 +162,7 @@ pub fn kinds<'a>(log: &'a Log, activities: &[Activity]) -> Vec<Kind<'a>> {
             day: part.day,
             from: part.from,
             to: part.to,
-            offset_min: own_offset(&log.calendar, entry),
+            offset_min: log.own_offset(part.index),
             amount,
         });
     }

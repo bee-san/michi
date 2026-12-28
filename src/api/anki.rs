@@ -152,8 +152,8 @@ fn put(answer: &mut Value, sum: Sum, longer: bool) {
 
 pub async fn stats(State(app): State<App>, params: Params) -> Result<Json<Value>> {
     let stretch = Stretch::take(params)?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let (from, to, periods) = stretch.periods(&log)?;
         let looks = Looks::read(conn, &log)?;
         let trend = trend_days(&stretch.by);
@@ -200,7 +200,7 @@ pub fn read_at(conn: &Connection) -> Result<Option<String>> {
 
 pub async fn coming(State(app): State<App>, Params(params): Params) -> Result<Json<Value>> {
     params.finish()?;
-    app.run(|conn, now| {
+    app.look(|conn, now| {
         let today = db::calendar(conn)?.day_of(now);
         let due: BTreeMap<NaiveDate, i64> = conn
             .prepare_cached("SELECT day, cards FROM anki_due")?
@@ -266,8 +266,8 @@ fn mined(conn: &Connection) -> Result<Vec<Value>> {
 
 pub async fn cards(State(app): State<App>, Params(params): Params) -> Result<Json<Value>> {
     params.finish()?;
-    app.run(|conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(|conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let looks = Looks::read(conn, &log)?;
         let stages = last(&looks.stages, log.today);

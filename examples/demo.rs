@@ -33,6 +33,7 @@ use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, Utc};
 use clap::Parser;
 use michi::api::{self, App};
 use michi::kanji::By;
+use michi::kept::Store;
 use michi::lookup::Ask;
 use michi::model::{Entry, GoalKind, Hidden, IngestSource, PlanKind, PlanUnit, Source, new_id, utc_text};
 use michi::plans::{self, Plan};
@@ -122,7 +123,7 @@ const LISTENING: usize = 4;
 const STUDY: usize = 5;
 
 struct Filler<'a> {
-    conn: &'a Connection,
+    conn: &'a Store,
     activities: Vec<String>,
 }
 
@@ -283,7 +284,7 @@ fn plan(conn: &Connection, title: &str) -> anyhow::Result<()> {
 
 /// A year and a half: a slow start, a break in summer, and twelve days in a
 /// row up to today.
-fn fill(conn: &mut Connection, cards_alone: bool, years: u64) -> anyhow::Result<()> {
+fn fill(conn: &mut Store, cards_alone: bool, years: u64) -> anyhow::Result<()> {
     let activities = db::activities(conn)?.into_iter().map(|activity| activity.id).collect();
     let today = day("2026-12-18");
     let filler = Filler { conn, activities };
@@ -827,7 +828,7 @@ async fn tell(options: Options) -> anyhow::Result<()> {
     let last = story::STEPS.len();
     anyhow::ensure!(options.step <= last, "--step is at most {last}");
     let folder = tempfile::tempdir()?;
-    let mut conn = db::open(&folder.path().join("0.db"))?;
+    let mut conn = Store::new(db::open(&folder.path().join("0.db"))?);
     story::fill(&mut conn)?;
     let tx = conn.transaction()?;
     fill_words(&tx)?;
@@ -881,7 +882,7 @@ async fn tell(options: Options) -> anyhow::Result<()> {
             let file = folder.join(format!("{}.db", at.1));
             app.run(move |conn, _| {
                 std::fs::copy(start, &file).map_err(anyhow::Error::from)?;
-                *conn = db::open(&file)?;
+                *conn = Store::new(db::open(&file)?);
                 story::begin();
                 Ok("Back to the morning.\n")
             })
@@ -912,7 +913,7 @@ async fn main() -> anyhow::Result<()> {
     if let Some(copy) = &options.db {
         std::fs::copy(copy, &file).with_context(|| format!("Can't copy {}", copy.display()))?;
     }
-    let mut conn = db::open(&file)?;
+    let mut conn = Store::new(db::open(&file)?);
     if options.db.is_none() && !options.empty {
         fill(&mut conn, options.cards, options.years)?;
         db::set_setting(&conn, "words_since", "2026-12-01")?;

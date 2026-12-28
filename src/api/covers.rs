@@ -15,11 +15,11 @@ use super::{App, Body, Params, Part};
 use crate::error::{Error, Result};
 use crate::facts::{self, FIXABLE, Known, Link, Size};
 use crate::fields::{need, refuse};
+use crate::kept::Store;
 use crate::lookup::{self, Asker};
 use crate::model::{Origin, Source};
 use crate::pictures;
-use crate::titles::{self, Notes, Title};
-use crate::totals::Log;
+use crate::titles::{self, Title};
 use crate::{db, model::Activity};
 
 /// The setting for asking other sites. It is on unless it says “no”.
@@ -88,11 +88,11 @@ fn builtin<'a>(title: &Title, activities: &'a [Activity]) -> Option<&'a str> {
 /// GSM and LearnFromGames don't say which games are visual novels. One that
 /// Jiten calls a video game and that VNDB doesn't have goes to Games, if there
 /// is such an activity and they haven't filed it themselves.
-fn file_game(conn: &Connection, now: chrono::DateTime<chrono::Utc>, id: &str) -> Result<()> {
+fn file_game(conn: &Store, now: chrono::DateTime<chrono::Utc>, id: &str) -> Result<()> {
     let activities = db::activities(conn)?;
     let Some(games) = activities.iter().find(|activity| titles::is_games(activity)) else { return Ok(()) };
     let is_game = with_title(conn, now, id, |title, _| {
-        let known = Known::read(conn)?;
+        let known = conn.known()?;
         let facts = known.facts_row(title).and_then(|row| row.facts.as_ref());
         let is_game = facts.is_some_and(|facts| {
             facts.kind.as_deref() == Some("Video game")
@@ -123,10 +123,10 @@ impl App {
                 if !looks_up(conn)? {
                     return Ok(vec![]);
                 }
-                let log = Log::read(conn, now)?;
+                let log = conn.log(now)?;
                 let activities = db::activities(conn)?;
-                let known = Known::read(conn)?;
-                let titles = titles::titles(&log, &activities, &Notes::read(conn)?);
+                let known = conn.known()?;
+                let titles = conn.titles(&log, &activities)?;
                 Ok(titles.iter().filter_map(|title| unknown(title, &activities, &known)).collect())
             })
             .await?;
@@ -197,14 +197,14 @@ fn no_answer(source: Origin) -> impl Fn(anyhow::Error) -> Error {
 
 /// Runs something with a title. Its ID can also be that of a name joined to it.
 fn with_title<T>(
-    conn: &Connection,
+    conn: &Store,
     now: chrono::DateTime<chrono::Utc>,
     id: &str,
     run: impl FnOnce(&Title, &[Activity]) -> Result<T>,
 ) -> Result<T> {
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
-    let all = titles::titles(&log, &activities, &Notes::read(conn)?);
+    let all = conn.titles(&log, &activities)?;
     run(titles::find(&all, id)?, &activities)
 }
 
@@ -236,11 +236,11 @@ pub async fn cover(
         }
     };
     let found = app
-        .run(move |conn, now| {
+        .look(move |conn, now| {
             if let Some(found) = facts::cover(conn, &id, size)? {
                 return Ok(Some(found));
             }
-            let known = Known::read(conn)?;
+            let known = conn.known()?;
             let id = with_title(conn, now, &id, |title, _| Ok(facts::cover_id(&known, title)))?;
             Ok(match id {
                 Some(id) => facts::cover(conn, &id, size)?,
@@ -278,7 +278,7 @@ fn suggestions_json(conn: &Connection, id: &str) -> Result<Json<Value>> {
 }
 
 pub async fn suggestions(State(app): State<App>, Part(id): Part) -> Result<Json<Value>> {
-    app.run(move |conn, now| {
+    app.look(move |conn, now| {
         let id = with_title(conn, now, &id, |title, _| Ok(title.id.clone()))?;
         suggestions_json(conn, &id)
     })
@@ -289,7 +289,7 @@ pub async fn suggestion_picture(
     State(app): State<App>,
     Path((id, place)): Path<(String, String)>,
 ) -> Result<Response> {
-    let bytes = app.run(move |conn, _| Ok(facts::suggestion_picture(conn, &id, &place)?)).await?;
+    let bytes = app.look(move |conn, _| Ok(facts::suggestion_picture(conn, &id, &place)?)).await?;
     let bytes =
         bytes.ok_or_else(|| Error::not_found("There is no picture here. Ask for the suggestions again."))?;
     // Another search puts other pictures at the same address.

@@ -462,7 +462,10 @@ pub fn note_reached(
     let enough = plan.target.is_some_and(|target| known_words >= target);
     if plan.kind == PlanKind::KnownWords && plan.reached_on.is_none() && runs && enough {
         plan.reached_on = Some(today);
-        conn.execute("UPDATE plans SET reached_on = ?2 WHERE id = ?1", params![plan.id, today])?;
+        // While an import is writing, only this answer has it. The next look notes it.
+        if conn.is_autocommit() {
+            conn.execute("UPDATE plans SET reached_on = ?2 WHERE id = ?1", params![plan.id, today])?;
+        }
     }
     Ok(())
 }

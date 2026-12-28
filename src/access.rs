@@ -136,7 +136,7 @@ fn token_in(authorization: &HeaderValue) -> Result<String> {
 }
 
 async fn device(app: &App, token: String, what_to_do: &str) -> Result<Caller> {
-    match app.run(move |conn, now| Ok(devices::seen(conn, &token, now)?)).await? {
+    match app.look(move |conn, now| Ok(devices::seen(conn, &token, now)?)).await? {
         Some(device) => Ok(Caller { device_id: Some(device.id), read_only: device.read_only }),
         None => {
             Err(unauthorized(format!("This token doesn’t work: it is unknown or was revoked. {what_to_do}")))

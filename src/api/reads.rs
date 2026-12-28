@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
 use super::series::Period;
@@ -16,6 +16,7 @@ use crate::entries::{self, local_text};
 use crate::error::{Error, Result};
 use crate::fields::{day_in_address, need};
 use crate::goals::Goal;
+use crate::kept::Store;
 use crate::model::{Activity, Entry, GoalKind};
 use crate::progress::{pace, progress, streak_text};
 use crate::speed::of_entry;
@@ -59,8 +60,8 @@ fn entries_of(log: &Log, activities: &[Activity], shelf: &Shelf, day: NaiveDate)
 }
 
 pub async fn today(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(|conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         let timer = log.timer().map(|timer| {
@@ -148,7 +149,7 @@ fn streak_json(log: &Log) -> Value {
 
 /// Milestones no page has shown yet. Notes those that were reached since the
 /// last call.
-fn new_milestones(conn: &Connection, log: &Log) -> Result<Vec<Value>> {
+fn new_milestones(conn: &Store, log: &Log) -> Result<Vec<Value>> {
     milestones::update(conn, log)?;
     let new = milestones::all(conn)?.into_iter().filter(|milestone| !milestone.seen);
     let mut new: Vec<_> = new.map(|milestone| milestone.json(&log.calendar)).collect();
@@ -157,7 +158,7 @@ fn new_milestones(conn: &Connection, log: &Log) -> Result<Vec<Value>> {
 }
 
 /// Milestones for a finished title get the ID and the cover of that title.
-fn mark_finished(conn: &Connection, log: &Log, milestones: &mut [Value]) -> Result<()> {
+fn mark_finished(conn: &Store, log: &Log, milestones: &mut [Value]) -> Result<()> {
     let id =
         |milestone: &Value| milestone["key"].as_str().and_then(milestones::finished_title).map(str::to_owned);
     if !milestones.iter().any(|milestone| id(milestone).is_some()) {
@@ -174,12 +175,12 @@ fn mark_finished(conn: &Connection, log: &Log, milestones: &mut [Value]) -> Resu
 }
 
 pub async fn milestones(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, now| Ok(Json(milestones_json(conn, now)?))).await
+    app.look(|conn, now| Ok(Json(milestones_json(conn, now)?))).await
 }
 
 /// Every milestone reached, and the next ones.
-pub fn milestones_json(conn: &Connection, now: DateTime<Utc>) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+pub fn milestones_json(conn: &Store, now: DateTime<Utc>) -> Result<Value> {
+    let log = conn.log(now)?;
     milestones::update(conn, &log)?;
     let all = milestones::all(conn)?;
     let mut reached: Vec<_> = all
@@ -215,8 +216,8 @@ fn day_total(log: &Log, activities: &[Activity], day: NaiveDate) -> Value {
 
 pub async fn day(State(app): State<App>, Part(day): Part) -> Result<Json<Value>> {
     let day = day_in_address(&day)?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let mut answer = day_total(&log, &activities, day);
         let start = log.calendar.day_start(day);
@@ -256,8 +257,8 @@ pub async fn history(State(app): State<App>, Params(mut params): Params) -> Resu
             format!("That is {days} days. Ask for at most {MOST_DAYS} at once."),
         ));
     }
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let days: Vec<_> = from
             .iter_days()
@@ -275,8 +276,8 @@ const MOST_TITLES: usize = 50;
 pub async fn summary(State(app): State<App>, Params(mut params): Params) -> Result<Json<Value>> {
     let period = Period::take(&mut params)?;
     params.finish()?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let span = period.span(&log);
         let sum = log.sum(span.from, span.to);
@@ -342,12 +343,12 @@ pub async fn summary(State(app): State<App>, Params(mut params): Params) -> Resu
 }
 
 pub async fn goals(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, now| Ok(Json(goals_json(conn, now)?))).await
+    app.look(|conn, now| Ok(Json(goals_json(conn, now)?))).await
 }
 
 /// Every goal: the current ones with how far they are, and the earlier ones.
-pub fn goals_json(conn: &Connection, now: DateTime<Utc>) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+pub fn goals_json(conn: &Store, now: DateTime<Utc>) -> Result<Value> {
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let base = |goal: &Goal| {
         let activity = activities.iter().find(|activity| Some(&activity.id) == goal.activity_id.as_ref());
@@ -406,10 +407,10 @@ pub fn goals_json(conn: &Connection, now: DateTime<Utc>) -> Result<Value> {
 }
 
 pub async fn activities(State(app): State<App>) -> Result<Json<Value>> {
-    let answer = |conn: &mut Connection, _| {
+    let answer = |conn: &mut Store, _| {
         Ok(Json(json!({ "activities": db::activities(conn)?, "colours": colours::own() })))
     };
-    app.run(answer).await
+    app.look(answer).await
 }
 
 /// For whoever has just set Michi up.
@@ -418,7 +419,7 @@ const NO_ANKI: &str = "Not connected yet. Set MICHI_ANKI_DIR on the server to th
 
 pub async fn ingest_status(State(app): State<App>) -> Result<Json<Value>> {
     let no_anki = app.anki.is_none();
-    app.run(move |conn, _| {
+    app.look(move |conn, _| {
         let calendar = db::calendar(conn)?;
         let at = |at: Option<DateTime<Utc>>| at.map(|at| moment(&calendar, at));
         let mut sources = Vec::new();

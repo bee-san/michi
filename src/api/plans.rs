@@ -12,6 +12,7 @@ use crate::entries;
 use crate::error::{Error, Result};
 use crate::facts::Known;
 use crate::fields::{Fields, need, refuse};
+use crate::kept::Store;
 use crate::lookup::plain;
 use crate::model::{Activity, PlanKind, PlanUnit, Status, new_id, utc_text};
 use crate::plans::{self, Plan, known_words, note_reached, standing};
@@ -27,13 +28,13 @@ const NOTE: usize = 60;
 const TITLE: &str = "Send the ID of a title. GET /api/v1/titles lists them. For one that isn’t there yet, send its name in “title”, and its “activity”.";
 
 /// Every plan with how far it is, the one that ends first at the start.
-pub fn plans_json(conn: &Connection, log: &Log, activities: &[Activity]) -> Result<Vec<Value>> {
+pub fn plans_json(conn: &Store, log: &Log, activities: &[Activity]) -> Result<Vec<Value>> {
     let all = plans::all(conn)?;
     // Titles take a while to add up, and few plans need them.
     if all.iter().any(|plan| plan.kind == PlanKind::Title) {
         let notes = Notes::read(conn)?;
-        let titles = titles::titles(log, activities, &notes);
-        json_of(conn, log, activities, all, &titles, &Known::read(conn)?, &notes)
+        let (titles, known) = (conn.titles(log, activities)?, conn.known()?);
+        json_of(conn, log, activities, all, &titles, &known, &notes)
     } else {
         json_of(conn, log, activities, all, &[], &Known::default(), &Notes::default())
     }
@@ -77,13 +78,13 @@ fn alike(one: &str, other: &str, activities: &[Activity]) -> bool {
 /// they made the plan can come with its name written in another way, or under
 /// another name that a site knows. It has to be the only one, and to have begun
 /// since: an older one they would have chosen themselves.
-fn title_of<'t, 'a>(
+fn title_of<'t>(
     plan: &Plan,
-    titles: &'t [Title<'a>],
+    titles: &'t [Title],
     known: &Known,
     said: Option<Said>,
     activities: &[Activity],
-) -> Option<&'t Title<'a>> {
+) -> Option<&'t Title> {
     let id = plan.title.as_deref()?;
     if let Ok(title) = titles::find(titles, id) {
         return Some(title);
@@ -146,8 +147,8 @@ fn json_of(
     all.iter_mut().map(json).collect()
 }
 
-fn one_json(conn: &Connection, now: DateTime<Utc>, id: &str) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+fn one_json(conn: &Store, now: DateTime<Utc>, id: &str) -> Result<Value> {
+    let log = conn.log(now)?;
     let all = plans_json(conn, &log, &db::activities(conn)?)?;
     all.into_iter().find(|plan| plan["id"] == id).ok_or_else(no_such_plan)
 }
@@ -230,10 +231,10 @@ pub(super) async fn add(State(app): State<App>, Body(mut fields): Body) -> Resul
         let from = from.unwrap_or(today);
         check_days(from, to, today)?;
         check_words(conn, kind, target)?;
-        let tx = conn.transaction()?;
+        let tx = conn.unchecked_transaction()?;
         let (activity, title) = if kind == PlanKind::Title {
             let sent = Wish { id, name: name.zip(activity), unit, length };
-            (None, Some(wish(&tx, now, sent, None)?))
+            (None, Some(wish(conn, now, sent, None)?))
         } else {
             (activity.map(|activity| entries::find_activity(&tx, &activity)).transpose()?, None)
         };
@@ -291,14 +292,13 @@ fn check_length(unit: PlanUnit, length: Option<i64>) -> Result<()> {
 /// Finds the title, or notes the one to come, and keeps its length where that
 /// belongs. Gives the ID, the unit, and the length that the plan keeps.
 fn wish(
-    conn: &Connection,
+    conn: &Store,
     now: DateTime<Utc>,
     sent: Wish,
     except: Option<&str>,
 ) -> Result<(String, PlanUnit, Option<i64>)> {
-    let (log, activities) = (Log::read(conn, now)?, db::activities(conn)?);
-    let notes = Notes::read(conn)?;
-    let all = titles::titles(&log, &activities, &notes);
+    let (log, activities) = (conn.log(now)?, db::activities(conn)?);
+    let all = conn.titles(&log, &activities)?;
     let field = if sent.id.is_some() { "title_id" } else { "title" };
     let found = match (&sent.id, &sent.name) {
         (Some(id), _) => {
@@ -423,11 +423,11 @@ pub(super) async fn change(
                 "“from” is after its last day. Send an earlier day, or another “to”.",
             ));
         }
-        let tx = conn.transaction()?;
+        let tx = conn.unchecked_transaction()?;
         if id_of_title.is_some() {
             // It turned out to have another name, so it is that title now.
             let sent = Wish { id: id_of_title, name: None, unit: unit.or(plan.unit), length: None };
-            plan.title = Some(wish(&tx, now, sent, Some(&plan.id))?.0);
+            plan.title = Some(wish(conn, now, sent, Some(&plan.id))?.0);
         }
         if let (Some(old), Some(title)) = (plan.unit, plan.title.as_deref()) {
             let new = unit.unwrap_or(old);
@@ -435,7 +435,7 @@ pub(super) async fn change(
             // A number of episodes is no number of minutes.
             let sent = length.or(plan.length.filter(|_| new == old));
             if new == PlanUnit::Characters && length.is_some() {
-                name_title(&tx, now, title)?;
+                name_title(conn, now, title)?;
             }
             plan.length = keep_length(&tx, now, title, new, sent)?;
             plan.unit = Some(new);
@@ -448,9 +448,9 @@ pub(super) async fn change(
 }
 
 /// Gives a title a row, if it has none: a goal from before had none made.
-fn name_title(conn: &Connection, now: DateTime<Utc>, id: &str) -> Result<()> {
-    let log = Log::read(conn, now)?;
-    let all = titles::titles(&log, &db::activities(conn)?, &Notes::read(conn)?);
+fn name_title(conn: &Store, now: DateTime<Utc>, id: &str) -> Result<()> {
+    let log = conn.log(now)?;
+    let all = conn.titles(&log, &db::activities(conn)?)?;
     if let Ok(title) = titles::find(&all, id) {
         titles::note(conn, now, &title.id, &title.activity_id, &title.name)?;
     }

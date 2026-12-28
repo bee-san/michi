@@ -370,8 +370,8 @@ impl Stretch<'_> {
 pub async fn wrapped(State(app): State<App>, Params(mut params): Params) -> Result<Json<Value>> {
     let chosen = Period::take(&mut params)?;
     params.finish()?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         milestones::update(conn, &log)?;

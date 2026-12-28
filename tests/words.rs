@@ -8,7 +8,7 @@ mod site;
 use axum::http::Method;
 use michi::api;
 use michi::words::Splitter;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use serde_json::{Value, json};
 use site::{Site, dictionary, line};
 
@@ -274,7 +274,7 @@ async fn the_words_on_their_cards_come_from_anki() {
     let place = michi::anki::Place::Folder(anki.folder().to_owned());
     site.0.anki = Some(api::Anki { place, copies: copies.path().to_owned() });
     let on_cards = async |site: &Site| -> Vec<(String, bool)> {
-        let read = |conn: &mut Connection, _| -> michi::error::Result<Vec<(String, bool)>> {
+        let read = |conn: &mut michi::kept::Store, _| -> michi::error::Result<Vec<(String, bool)>> {
             let mut all = conn.prepare("SELECT key, known FROM anki_words ORDER BY key")?;
             let all = all.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
             Ok(all.collect::<rusqlite::Result<_>>()?)

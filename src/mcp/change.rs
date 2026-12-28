@@ -13,6 +13,7 @@ use crate::error::{Error, Result};
 use crate::fields::{Fields, need, refuse};
 use crate::goals::{self, Goal};
 use crate::ingest::amount;
+use crate::kept::Store;
 use crate::model::{Activity, Entry, GoalKind, Hidden, new_id, utc_text};
 use crate::progress::length as say;
 use crate::totals::Log;
@@ -120,12 +121,12 @@ fn logged_just_now(conn: &Connection, key: &str, now: DateTime<Utc>) -> Result<O
 }
 
 pub fn log_time(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     device_id: Option<String>,
     mut fields: Fields,
 ) -> Result<Value> {
-    let before = Log::read(conn, now)?;
+    let before = conn.log(now)?;
     let kind = need(fields.text("kind", 200)?, "kind", WHICH_KIND)?;
     let title = fields.text("title", 500)?.unwrap_or_default();
     let minutes = fields.whole("minutes", 1..=24 * 60)?;
@@ -220,7 +221,7 @@ pub fn log_time(
             "source_key": format!("{key}{}:{}", utc_text(now), new_id()),
         }))?,
     )?;
-    let after = Log::read(conn, now)?;
+    let after = conn.log(now)?;
     let days = [day_of(&after, &entry), after.calendar.day_of(end - Duration::milliseconds(1))];
     let sum = |log: &Log| log.sum(days[0], days[1]).seconds;
     let added = sum(&after) - sum(&before);
@@ -267,7 +268,7 @@ fn other_titles(log: &Log, kind: &Activity, title: &str) -> Option<String> {
 }
 
 pub fn start_timer(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     device_id: Option<String>,
     mut fields: Fields,
@@ -288,7 +289,7 @@ pub fn start_timer(
             running["time"].as_str().unwrap_or_default()
         )));
     }
-    let notes: Vec<_> = other_titles(&Log::read(conn, now)?, &kind, &title).into_iter().collect();
+    let notes: Vec<_> = other_titles(&conn.log(now)?, &kind, &title).into_iter().collect();
     let timer = entries::start_timer(
         conn,
         now,
@@ -305,12 +306,7 @@ fn what(entry: &Entry, activities: &[Activity]) -> String {
     if entry.title.is_empty() { tidy(kind) } else { format!("{} ({})", tidy(kind), tidy(&entry.title)) }
 }
 
-pub fn stop_timer(
-    conn: &mut Connection,
-    now: DateTime<Utc>,
-    _: Option<String>,
-    fields: Fields,
-) -> Result<Value> {
+pub fn stop_timer(conn: &mut Store, now: DateTime<Utc>, _: Option<String>, fields: Fields) -> Result<Value> {
     fields.finish()?;
     if db::running_timer(conn)?.is_none() {
         return Err(Error::conflict(
@@ -318,7 +314,7 @@ pub fn stop_timer(
         ));
     }
     let entry = entries::stop_timer(conn, now, as_fields(json!({}))?)?;
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let mut notes = Vec::new();
     if entry.seconds.unwrap_or(0.0) as i64 > LONG_TIMER {
         notes
@@ -332,12 +328,12 @@ pub fn stop_timer(
 }
 
 pub fn change_entry(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     mut fields: Fields,
 ) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let old = find(conn, &mut fields)?;
     let kind = fields.text("kind", 200)?;
     let title = fields.text("title", 500)?;
@@ -411,7 +407,7 @@ pub fn change_entry(
         ));
     }
     let new = entries::change(conn, now, &old.id, as_fields(sent)?)?;
-    let after = Log::read(conn, now)?;
+    let after = conn.log(now)?;
     let activities = db::activities(conn)?;
     let (day_before, day_after) = (day_of(&log, &old), day_of(&after, &new));
     let mut answer = json!({
@@ -427,7 +423,7 @@ pub fn change_entry(
 }
 
 pub fn remove_entry(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     mut fields: Fields,
@@ -435,7 +431,7 @@ pub fn remove_entry(
     let entry = find(conn, &mut fields)?;
     fields.finish()?;
     entries::delete(conn, now, &entry.id)?;
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let note = if entry.end_at.is_none() { "It was the running timer, which is gone now. " } else { "" };
     Ok(json!({
         "already_removed": entry.hidden == Hidden::Deleted,
@@ -446,7 +442,7 @@ pub fn remove_entry(
 }
 
 pub fn restore_entry(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     mut fields: Fields,
@@ -459,7 +455,7 @@ pub fn restore_entry(
         ));
     }
     let entry = entries::restore(conn, now, &old.id)?;
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     // The app it is a copy of may have sent its own since.
     let entry = db::entry(conn, &entry.id)?.unwrap_or(entry);
     let mut notes = Vec::new();
@@ -502,20 +498,20 @@ fn current(log: &Log, kind: GoalKind, activity: Option<&Activity>) -> Option<Goa
 
 /// Sets or ends a goal, and says what it was and is.
 fn put_goal(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     kind: GoalKind,
     activity: Option<&Activity>,
     target: Option<i64>,
 ) -> Result<Value> {
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let old = current(&log, kind, activity);
     if target.is_none() && old.is_none() {
         return Err(Error::not_found("There is no such goal now, so nothing was ended. “goals” lists them."));
     }
     goals::set(conn, kind, activity.map(|activity| activity.id.as_str()), target, log.today, now)?;
-    let after = Log::read(conn, now)?;
+    let after = conn.log(now)?;
     let new = current(&after, kind, activity);
     Ok(json!({
         "before": old.as_ref().map(|goal| goal_json(&log, &activities, goal)),
@@ -526,7 +522,7 @@ fn put_goal(
 }
 
 pub fn set_goal(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     mut fields: Fields,
@@ -539,7 +535,7 @@ pub fn set_goal(
 }
 
 pub fn end_goal(
-    conn: &mut Connection,
+    conn: &mut Store,
     now: DateTime<Utc>,
     _: Option<String>,
     mut fields: Fields,

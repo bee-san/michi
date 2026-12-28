@@ -16,8 +16,8 @@ use crate::entries::local_text;
 use crate::error::{Error, Result};
 use crate::fields::{need, refuse};
 use crate::ingest::amount;
+use crate::kept::Store;
 use crate::lines::{self, Asked, Recount, Shown};
-use crate::totals::Log;
 use crate::words::{self, Splitter};
 
 /// How many lines come at once if a call doesn't say, and at most.
@@ -41,15 +41,15 @@ fn status_json(conn: &Connection) -> Result<Value> {
 }
 
 pub async fn status(State(app): State<App>) -> Result<Json<Value>> {
-    app.run(|conn, _| Ok(Json(status_json(conn)?))).await
+    app.look(|conn, _| Ok(Json(status_json(conn)?))).await
 }
 
 /// Lines with the title each is from, under the name it has here.
-fn lines_json(conn: &Connection, now: DateTime<Utc>, lines: &[Shown]) -> Result<Vec<Value>> {
+fn lines_json(conn: &Store, now: DateTime<Utc>, lines: &[Shown]) -> Result<Vec<Value>> {
     if lines.is_empty() {
         return Ok(vec![]);
     }
-    let log = Log::read(conn, now)?;
+    let log = conn.log(now)?;
     let activities = db::activities(conn)?;
     let shelf = Shelf::read(conn, &log, &activities)?;
     let calendar = db::calendar(conn)?;
@@ -107,7 +107,7 @@ pub async fn of_word(State(app): State<App>, Part(id): Part, mut params: Params)
     let skip = number(&mut params, "skip", 0, LAST)?.unwrap_or(0);
     let most = number(&mut params, "most", 1, MOST)?.unwrap_or(FEW);
     params.0.finish()?;
-    app.run(move |conn, now| {
+    app.look(move |conn, now| {
         let found = match id.parse() {
             Ok(id) => lines::of_word(conn, id, skip, most)?,
             Err(_) => None,

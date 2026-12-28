@@ -2,17 +2,20 @@
 //! and writes every part needs.
 
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use tokio::sync::Mutex;
 
 use crate::days::{Calendar, DEFAULT_ROLLOVER};
 use crate::facts;
+use crate::kept::Store;
 use crate::model::{Activity, Entry, new_id, utc_text};
 
 /// Schema changes in order. `PRAGMA user_version` records how many have run,
@@ -73,13 +76,17 @@ fn make_private_dir(dir: &Path) -> std::io::Result<()> {
 
 /// Settings of the connection, then migrations.
 pub fn prepare(conn: &mut Connection) -> anyhow::Result<()> {
+    set_up(conn)?;
+    migrate(conn)?;
+    facts::complete_covers(conn).context("The covers can't be completed")
+}
+
+fn set_up(conn: &Connection) -> rusqlite::Result<()> {
     // `michi token add` may write while the server does.
     conn.busy_timeout(Duration::from_secs(5))?;
     use_wal(conn)?;
     conn.pragma_update(None, "synchronous", "NORMAL")?;
-    conn.pragma_update(None, "foreign_keys", "ON")?;
-    migrate(conn)?;
-    facts::complete_covers(conn).context("The covers can't be completed")
+    conn.pragma_update(None, "foreign_keys", "ON")
 }
 
 /// Lets reads go on during a write. A new database changes over once, and
@@ -140,29 +147,116 @@ fn add_default_activities(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 }
 
 /// The database as the server shares it: one connection, used off the async
-/// threads.
+/// threads, and one more for as long as a long job runs.
+///
+/// Whoever waits for its turn holds no thread. With one for each, twenty calls
+/// at once were twenty threads, and glibc keeps memory for every thread.
 #[derive(Clone)]
-pub struct Db(Arc<Mutex<Connection>>);
+pub struct Db {
+    main: Arc<Mutex<Store>>,
+    /// Held by whoever changes something, and always taken before `main`.
+    writing: Arc<Mutex<()>>,
+    /// Whether a job is running that `main` can look past.
+    at_work: Arc<AtomicBool>,
+}
 
 impl Db {
-    pub fn new(conn: Connection) -> Self {
-        Self(Arc::new(Mutex::new(conn)))
+    pub fn new(store: Store) -> Self {
+        Self { main: Arc::new(Mutex::new(store)), writing: Arc::default(), at_work: Arc::default() }
     }
 
-    /// Runs a function with the connection.
+    /// Runs a function that may change something, after a job that is running.
     pub async fn call<T, F>(&self, run: F) -> anyhow::Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store) -> anyhow::Result<T> + Send + 'static,
+    {
+        let db = self.clone();
+        whole(async move {
+            let writing = db.writing.lock_owned().await;
+            let mut store = db.main.lock_owned().await;
+            apart(move || {
+                let _writing = writing;
+                run(&mut store)
+            })
+            .await
+        })
+        .await
+    }
+
+    /// Runs a function that only looks. It doesn't wait for a job: until that is
+    /// done, it sees the database as it was before. It can note something on
+    /// the way, such as a milestone, but not if it is in a transaction already.
+    pub async fn look<T, F>(&self, run: F) -> anyhow::Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store) -> anyhow::Result<T> + Send + 'static,
+    {
+        let db = self.clone();
+        whole(async move {
+            let mut store = db.main.lock_owned().await;
+            let at_work = db.at_work.load(Ordering::SeqCst);
+            apart(move || if at_work { run(&mut *store.still()?) } else { run(&mut store) }).await
+        })
+        .await
+    }
+
+    /// Runs a function that can take seconds, such as an import, on a connection
+    /// of its own.
+    pub async fn job<T, F>(&self, run: F) -> anyhow::Result<T>
     where
         T: Send + 'static,
         F: FnOnce(&mut Connection) -> anyhow::Result<T> + Send + 'static,
     {
-        let conn = self.0.clone();
-        tokio::task::spawn_blocking(move || {
-            // A panic elsewhere rolled its transaction back, so the
-            // connection is still good.
-            run(&mut conn.lock().unwrap_or_else(PoisonError::into_inner))
+        let db = self.clone();
+        whole(async move {
+            let writing = db.writing.lock_owned().await;
+            let at_work = AtWork::begin(db.at_work);
+            // Whoever is looking since before that may be noting something.
+            let mut store = db.main.lock_owned().await;
+            let file = store.path().filter(|path| !path.is_empty()).map(PathBuf::from);
+            apart(move || {
+                let _held = (writing, at_work);
+                // One in memory has no second connection.
+                let Some(file) = file else { return run(&mut store) };
+                drop(store);
+                let mut conn = Connection::open(file)?;
+                set_up(&conn)?;
+                run(&mut conn)
+            })
+            .await
         })
-        .await?
+        .await
     }
+}
+
+/// Says that a job is running, until it is dropped.
+struct AtWork(Arc<AtomicBool>);
+
+impl AtWork {
+    fn begin(at_work: Arc<AtomicBool>) -> Self {
+        at_work.store(true, Ordering::SeqCst);
+        Self(at_work)
+    }
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Goes on to the end, also if whoever asked has gone: what they saved is saved.
+async fn whole<T: Send + 'static>(
+    work: impl Future<Output = anyhow::Result<T>> + Send + 'static,
+) -> anyhow::Result<T> {
+    tokio::spawn(work).await?
+}
+
+async fn apart<T: Send + 'static>(
+    work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    tokio::task::spawn_blocking(work).await?
 }
 
 pub fn setting(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
@@ -376,13 +470,23 @@ pub fn running_timer(conn: &Connection) -> rusqlite::Result<Option<Entry>> {
         .optional()
 }
 
-/// Every entry that counts, in the order they start.
-pub fn entries_that_count(conn: &Connection) -> rusqlite::Result<Vec<Entry>> {
-    conn.prepare_cached(&format!(
-        "SELECT {ENTRY_COLUMNS} FROM entries WHERE hidden = 0 ORDER BY start_at, id"
-    ))?
-    .query_map([], entry_from)?
-    .collect()
+/// Every entry that counts, in no order, with the number of its row.
+pub fn rows_that_count(conn: &Connection) -> rusqlite::Result<Vec<(i64, Entry)>> {
+    // SQLite takes three times as long if it has to give them in order.
+    conn.prepare_cached(&format!("SELECT {ENTRY_COLUMNS}, rowid FROM entries WHERE hidden = 0"))?
+        .query_map([], |row| Ok((row.get(18)?, entry_from(row)?)))?
+        .collect()
+}
+
+pub fn how_many_count(conn: &Connection) -> rusqlite::Result<i64> {
+    conn.prepare_cached("SELECT count(*) FROM entries WHERE hidden = 0")?.query_row([], |row| row.get(0))
+}
+
+/// The entry in a row, if there is one that counts.
+pub fn row_that_counts(conn: &Connection, row: i64) -> rusqlite::Result<Option<Entry>> {
+    conn.prepare_cached(&format!("SELECT {ENTRY_COLUMNS} FROM entries WHERE rowid = ?1 AND hidden = 0"))?
+        .query_row([row], entry_from)
+        .optional()
 }
 
 /// Characters with no time of their own: day, source, characters.

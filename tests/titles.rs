@@ -127,7 +127,7 @@ impl Site {
 
     /// Every entry, as it is in the database.
     async fn entries(&self) -> String {
-        self.app.run(|conn, _| Ok(format!("{:?}", db::entries_that_count(conn)?))).await.unwrap()
+        self.app.run(|conn, _| Ok(format!("{:?}", db::rows_that_count(conn)?))).await.unwrap()
     }
 
     /// Key, name and day of each milestone for a finished title, and if it is new.

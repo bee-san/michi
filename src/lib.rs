@@ -20,6 +20,7 @@ pub mod habits;
 pub mod heading;
 pub mod ingest;
 pub mod kanji;
+pub mod kept;
 pub mod lines;
 pub mod lookup;
 pub mod mcp;

@@ -21,7 +21,6 @@ use crate::fields::refuse;
 use crate::ingest::amount;
 use crate::kanji::{self, By};
 use crate::model::Activity;
-use crate::totals::Log;
 use crate::words;
 
 /// A kanji that was read fewer times isn't in the list of those that aren't in
@@ -153,8 +152,8 @@ pub async fn grid(State(app): State<App>, Params(mut params): Params) -> Result<
             By::parse(&text).ok_or_else(|| refuse("by", &text.into(), "Send grade, jlpt or common."))?
         }
     };
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         let levels = levels(&card_words(conn)?);
@@ -218,8 +217,8 @@ pub async fn one(State(app): State<App>, Part(text): Part, Params(params): Param
     params.finish()?;
     let kanji = kanji::only_kanji(&text)
         .ok_or_else(|| refuse("kanji", &text.into(), "Send one kanji and nothing else, such as 海."))?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let activities = db::activities(conn)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
         let mut words = card_words(conn)?;
@@ -264,8 +263,8 @@ pub async fn one(State(app): State<App>, Part(text): Part, Params(params): Param
 
 pub async fn stats(State(app): State<App>, params: Params) -> Result<Json<Value>> {
     let stretch = Stretch::take(params)?;
-    app.run(move |conn, now| {
-        let log = Log::read(conn, now)?;
+    app.look(move |conn, now| {
+        let log = conn.log(now)?;
         let (from, to, periods) = stretch.periods(&log)?;
         let days = kanji::known_on(conn)?;
         let resets = anki::reset_days(conn)?;

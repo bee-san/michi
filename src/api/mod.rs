@@ -42,6 +42,7 @@ use crate::db::{self, Db};
 use crate::error::{Error, Result};
 use crate::fields::Fields;
 use crate::ingest::{self, Reader, Report};
+use crate::kept::Store;
 use crate::lookup::Asker;
 use crate::model::IngestSource;
 use crate::{access, mcp, web};
@@ -75,9 +76,9 @@ pub struct Anki {
 }
 
 impl App {
-    pub fn new(conn: Connection, host: &str) -> Self {
+    pub fn new(store: impl Into<Store>, host: &str) -> Self {
         Self {
-            db: Db::new(conn),
+            db: Db::new(store.into()),
             host: host.into(),
             clock: Utc::now,
             readers: ingest::reader,
@@ -87,15 +88,40 @@ impl App {
         }
     }
 
-    /// Runs a function with the database and the time.
+    /// Runs a function with the database and the time. It may change something.
     pub async fn run<T, F>(&self, run: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store, DateTime<Utc>) -> Result<T> + Send + 'static,
+    {
+        let now = self.now();
+        self.db.call(move |conn| Ok(run(conn, now))).await?
+    }
+
+    /// The same for one that only looks, which doesn't wait for an import.
+    pub async fn look<T, F>(&self, run: F) -> Result<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Store, DateTime<Utc>) -> Result<T> + Send + 'static,
+    {
+        let now = self.now();
+        self.db.look(move |conn| Ok(run(conn, now))).await?
+    }
+
+    /// The same for one that can take seconds. The pages go on meanwhile, with
+    /// the log as it was.
+    pub async fn job<T, F>(&self, run: F) -> Result<T>
     where
         T: Send + 'static,
         F: FnOnce(&mut Connection, DateTime<Utc>) -> Result<T> + Send + 'static,
     {
-        // As exact as the database is.
-        let now = (self.clock)().trunc_subsecs(3);
-        self.db.call(move |conn| Ok(run(conn, now))).await?
+        let now = self.now();
+        self.db.job(move |conn| Ok(run(conn, now))).await?
+    }
+
+    /// As exact as the database is.
+    fn now(&self) -> DateTime<Utc> {
+        (self.clock)().trunc_subsecs(3)
     }
 
     /// Reads Anki's collection. Unless `always`, only if something has changed
@@ -113,12 +139,12 @@ impl App {
         let seen = if always {
             None
         } else {
-            self.run(move |conn, _| Ok(crate::anki::seen(conn, has_words)?)).await?
+            self.look(move |conn, _| Ok(crate::anki::seen(conn, has_words)?)).await?
         };
         let copied = tokio::task::spawn_blocking(move || place.copy(&copies, seen.as_deref()))
             .await
             .map_err(anyhow::Error::from)?;
-        self.run(move |conn, now| crate::anki::store(conn, now, device_id, words, copied)).await
+        self.job(move |conn, now| crate::anki::store(conn, now, device_id, words, copied)).await
     }
 
     /// Looks for new Anki reviews now, and then again and again.
@@ -291,7 +317,7 @@ struct DbHealth {
 async fn health(State(app): State<App>) -> impl IntoResponse {
     let schema = app
         .db
-        .call(|conn| {
+        .look(|conn| {
             db::calendar(conn)?;
             Ok(db::schema_version(conn)?)
         })

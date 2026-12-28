@@ -7,15 +7,15 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{change, look};
 use crate::error::{Error, Result};
 use crate::fields::Fields;
+use crate::kept::Store;
 use crate::model::Activity;
 
-type Run = fn(&mut Connection, DateTime<Utc>, Option<String>, Fields) -> Result<Value>;
+type Run = fn(&mut Store, DateTime<Utc>, Option<String>, Fields) -> Result<Value>;
 
 pub struct Kind {
     name: &'static str,
