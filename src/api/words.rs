@@ -16,7 +16,7 @@ use crate::db;
 use crate::error::Result;
 use crate::ingest::Batch;
 use crate::lines;
-use crate::words::{self, Before, Met, Upload, Vocabulary};
+use crate::words::{self, Before, Met, Upload};
 
 /// The fewest characters to say how many new words there were in them: for a
 /// day, and for a week, a month or all of it. The same as for mined cards.
@@ -86,7 +86,7 @@ pub async fn stats(State(app): State<App>, params: Params) -> Result<Json<Value>
         let activities = db::activities(conn)?;
         let (from, to, periods) = stretch.periods(&log)?;
         let shelf = Shelf::read(conn, &log, &activities)?;
-        let vocabulary = Vocabulary::read(conn)?;
+        let vocabulary = conn.vocabulary()?;
 
         // Works of two apps can be one title, and so can those they joined.
         let mut places: BTreeMap<String, Place> = BTreeMap::new();

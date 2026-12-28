@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
+use std::sync::Arc;
 
 use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, Timelike, Utc};
 use rusqlite::{Connection, params};
@@ -15,6 +16,7 @@ use crate::days::week_start;
 use crate::error::{Error, Result};
 use crate::facts::Known;
 use crate::ingest::amount;
+use crate::kept::Store;
 use crate::model::{Activity, Entry, GoalKind, utc_text};
 use crate::titles::{self, Notes, Title};
 use crate::totals::Log;
@@ -150,7 +152,7 @@ impl Measure {
 }
 
 /// One line of the table.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Achievement {
     /// Stays the same for good: it is how an earned one is found again. One
     /// that is a milestone as well has the key of that.
@@ -657,6 +659,7 @@ pub struct Progress {
 }
 
 /// An achievement and what the log says about it.
+#[derive(PartialEq)]
 pub struct Standing {
     pub achievement: &'static Achievement,
     /// When the log says that it was reached.
@@ -788,8 +791,8 @@ pub fn set_shows(conn: &Connection, on: bool, now: DateTime<Utc>) -> rusqlite::R
 /// Notes those that aren't in the database yet. One that is there stays,
 /// whatever happens to the log. Only its day can still change, to an earlier
 /// one, when older history is imported. Gives back how things stand.
-pub fn update(conn: &Connection, from: &Sources) -> anyhow::Result<Vec<Standing>> {
-    let standings = look(conn, from)?;
+pub fn update(conn: &Store, from: &Sources) -> anyhow::Result<Arc<Vec<Standing>>> {
+    let standings = conn.standings(from)?;
     let noted: HashMap<String, NaiveDate> =
         all(conn)?.into_iter().map(|earned| (earned.key, earned.day)).collect();
     let new = |standings: &[Standing]| -> Vec<(&'static Achievement, Reached)> {

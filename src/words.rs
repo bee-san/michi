@@ -542,6 +542,7 @@ pub fn store_cards(conn: &Connection, dictionary: &Path, fields: &[(&str, bool)]
 
 /* ---------- What comes of it ---------- */
 
+#[derive(PartialEq)]
 pub struct Work {
     pub title: String,
     /// The built-in activity.
@@ -556,6 +557,7 @@ pub fn works(conn: &Connection) -> rusqlite::Result<HashMap<i64, Work>> {
 }
 
 /// A word with every title it was in.
+#[derive(PartialEq)]
 pub struct Met {
     pub id: i64,
     pub word: String,
@@ -579,6 +581,7 @@ impl Met {
     }
 }
 
+#[derive(PartialEq)]
 pub struct Vocabulary {
     pub works: HashMap<i64, Work>,
     pub words: Vec<Met>,

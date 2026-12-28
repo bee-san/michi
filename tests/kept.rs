@@ -5,6 +5,8 @@
 //! the same file, and so has nothing kept.
 
 mod common;
+#[path = "common/dictionary.rs"]
+mod dictionary;
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -122,6 +124,7 @@ impl Site {
             let mut fresh = App::new(db::open(&self.file).unwrap(), "localhost");
             fresh.clock = self.app.clock;
             fresh.anki.clone_from(&self.app.anki);
+            fresh.words.clone_from(&self.app.words);
             let (_, fresh) = Self::ask(&fresh, Method::GET, &path, None).await;
             assert_eq!(kept, fresh, "{path} after {after}");
         }
@@ -254,6 +257,47 @@ async fn nothing_is_an_old_answer_after_an_import_or_a_reading_of_anki() {
     let deck = format!("/anki/decks/{}", common::MINING);
     site.change(Method::PATCH, &deck, json!({ "counts": false })).await;
     site.change(Method::POST, "/ingest/anki", json!({})).await;
+}
+
+#[tokio::test]
+async fn nothing_is_an_old_answer_after_new_words() {
+    let anki = common::three_days();
+    let mut site = Site::new();
+    let place = Place::Folder(anki.folder().to_owned());
+    site.app.anki = Some(Anki { place, copies: site.folder.path().to_owned() });
+    site.app.words = Some(dictionary::path());
+    let words =
+        async || site.get("/stats/words?by=day&from=2026-12-01&to=2026-12-31").await["new_words"].clone();
+    let send = async |id: &str, game: &str, text: &str| {
+        let at = "2026-12-18T10:00:00Z".parse::<DateTime<Utc>>().unwrap().timestamp();
+        let row = json!({ "id": id, "game_id": game, "game_name": game, "line_text": text, "timestamp": at });
+        site.change(Method::POST, "/ingest/gsm", json!({ "rows": [row] })).await;
+    };
+    send("a", "Quest", "夏の海").await;
+    assert_eq!(words().await, 2);
+    site.change(Method::PATCH, "/settings", json!({ "keep_lines": true })).await;
+    // One of its words is there already, from another work.
+    send("b", "Other", "海と雪").await;
+    assert_eq!(words().await, 3);
+    site.change(Method::POST, "/lines/recount", json!({})).await;
+    site.change(Method::POST, "/ingest/anki", json!({})).await;
+    // Some of these tables have no numbers for their rows, so SQLite names none.
+    let other = db::open(&site.file).unwrap();
+    for sql in [
+        "UPDATE word_counts SET first_day = '2026-12-02'",
+        "UPDATE word_works SET title = title || '!'",
+        "REPLACE INTO anki_words (key, known) SELECT key, 1 FROM words",
+        "UPDATE anki_words SET known = 1 - known",
+        "UPDATE word_days SET chars = chars + 1",
+        "DELETE FROM anki_words",
+        "DELETE FROM word_counts WHERE word = (SELECT min(word) FROM word_counts)",
+    ] {
+        site.all().await;
+        site.app.run(move |conn, _| Ok(conn.execute_batch(sql)?)).await.unwrap();
+        site.check(sql).await;
+        other.execute_batch(sql).unwrap();
+        site.check(&format!("another program and {sql}")).await;
+    }
 }
 
 #[tokio::test]

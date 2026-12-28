@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use axum::Json;
 use axum::extract::State;
 use chrono::{Datelike, Days, NaiveDate};
-use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::series::{Period, periods};
@@ -19,13 +18,13 @@ use super::{App, Params};
 use crate::error::Result;
 use crate::habits::when;
 use crate::ingest::amount;
+use crate::kept::Store;
 use crate::model::Activity;
 use crate::progress::{grouped, length};
 use crate::recap::Cards;
 use crate::spans::{Span, period};
 use crate::totals::{Log, Sum};
-use crate::words::{self, Vocabulary};
-use crate::{db, milestones, speed};
+use crate::{db, milestones, speed, words};
 
 /// The most cards between the first and the last one.
 const MOST: usize = 7;
@@ -102,7 +101,7 @@ fn hide(card: &mut Value, lead: &str, big: String, after: String) {
 
 /// A stretch of days and all that is asked about it.
 struct Stretch<'a> {
-    conn: &'a Connection,
+    conn: &'a Store,
     log: &'a Log,
     activities: &'a [Activity],
     shelf: &'a Shelf<'a>,
@@ -228,7 +227,7 @@ impl Stretch<'_> {
             return Ok(None);
         }
         let mut new: HashMap<NaiveDate, i64> = HashMap::new();
-        for word in Vocabulary::read(self.conn)?.words {
+        for word in &self.conn.vocabulary()?.words {
             *new.entry(word.first().0).or_default() += 1;
         }
         let of = |from: NaiveDate, to: NaiveDate| {

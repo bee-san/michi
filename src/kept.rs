@@ -21,14 +21,16 @@ use std::collections::HashSet;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::Connection;
 
+use crate::achievements::{self, Sources, Standing};
 use crate::db;
 use crate::facts::Known;
 use crate::model::{Activity, Entry};
 use crate::titles::{self, Notes, Title};
 use crate::totals::{Log, Read};
+use crate::words::Vocabulary;
 
 /// The database, and what was worked out from it. It is a connection wherever
 /// one is needed.
@@ -66,6 +68,8 @@ struct Changes {
     entries: HashSet<i64>,
     /// Whether there was one that [`Known`] is read from.
     known: bool,
+    /// The same for [`Vocabulary`].
+    words: bool,
 }
 
 impl Changes {
@@ -74,6 +78,9 @@ impl Changes {
         match table {
             "entries" => drop(self.entries.insert(row)),
             "title_facts" | "title_suggestions" | "covers" => self.known = true,
+            // The other tables of words have no numbers for their rows. SQLite counts
+            // changes there without naming any, and then nothing is kept.
+            "words" | "word_works" => self.words = true,
             _ => {}
         }
     }
@@ -88,6 +95,9 @@ struct Kept {
     entries: Option<Entries>,
     log: Option<Log>,
     known: Option<Arc<Known>>,
+    vocabulary: Option<Arc<Vocabulary>>,
+    /// What the log says about achievements, and the day on which it does.
+    standings: Option<(NaiveDate, Arc<Vec<Standing>>)>,
     /// The log that was worked out last, also if there was a change since.
     last_log: Option<Log>,
     /// The same for titles. With a timer they are never kept, since it goes on.
@@ -145,6 +155,7 @@ impl Store {
         });
         if named_all {
             kept.known = old.known.filter(|_| !changes.known);
+            kept.vocabulary = old.vocabulary.filter(|_| !changes.words);
             kept.entries = match old.entries {
                 Some(entries) if !changes.entries.is_empty() => self.read_again(entries, &changes.entries)?,
                 entries => entries,
@@ -240,6 +251,40 @@ impl Store {
             self.kept.borrow_mut().known = Some(known.clone());
         }
         Ok(known)
+    }
+
+    /// The words they have met.
+    pub fn vocabulary(&self) -> rusqlite::Result<Arc<Vocabulary>> {
+        if !self.look()? {
+            return Ok(Arc::new(Vocabulary::read(&self.conn)?));
+        }
+        let kept = self.kept.borrow().vocabulary.clone();
+        if let Some(words) = kept {
+            debug_assert!(*words == Vocabulary::read(&self.conn)?, "the words that were kept are old ones");
+            return Ok(words);
+        }
+        let words = Arc::new(Vocabulary::read(&self.conn)?);
+        self.kept.borrow_mut().vocabulary = Some(words.clone());
+        Ok(words)
+    }
+
+    /// What the log says about each achievement.
+    pub fn standings(&self, from: &Sources) -> anyhow::Result<Arc<Vec<Standing>>> {
+        let is_kept = self.look()? && self.kept.borrow().log.as_ref().is_some_and(|kept| kept.is(from.log));
+        if !is_kept || from.log.timer().is_some() {
+            return Ok(Arc::new(achievements::look(&self.conn, from)?));
+        }
+        let kept = self.kept.borrow().standings.clone();
+        if let Some((_, standings)) = kept.filter(|(day, _)| *day == from.log.today) {
+            debug_assert!(
+                *standings == achievements::look(&self.conn, from)?,
+                "the achievements that were kept are old ones"
+            );
+            return Ok(standings);
+        }
+        let standings = Arc::new(achievements::look(&self.conn, from)?);
+        self.kept.borrow_mut().standings = Some((from.log.today, standings.clone()));
+        Ok(standings)
     }
 }
 

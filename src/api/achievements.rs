@@ -3,7 +3,6 @@
 use axum::Json;
 use axum::extract::State;
 use chrono::{DateTime, Utc};
-use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::titles::Shelf;
@@ -51,7 +50,7 @@ fn one_json(
 
 /// Those no page has shown yet, for `/today`. Notes what was reached since the
 /// last call.
-pub fn new_json(conn: &Connection, shelf: &Shelf) -> Result<Vec<Value>> {
+pub fn new_json(conn: &Store, shelf: &Shelf) -> Result<Vec<Value>> {
     if !achievements::shows(conn)? {
         return Ok(vec![]);
     }
