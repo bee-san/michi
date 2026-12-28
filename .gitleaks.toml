@@ -1,0 +1,7 @@
+# The examples in docs/API.md look like keys to gitleaks, and are none.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "A made-up ID for an entry, and a token that is wrong on purpose"
+regexes = ['''6f0c1f0e-7f0b-[0-9a-f-]+''', '''michi_wrong''']

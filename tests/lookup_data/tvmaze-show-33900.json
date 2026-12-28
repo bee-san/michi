@@ -1,0 +1,58 @@
+{
+ "id": 33900,
+ "url": "https://www.tvmaze.com/shows/33900/laid-back-camp",
+ "name": "Laid-Back Camp △",
+ "type": "Animation",
+ "language": "Japanese",
+ "genres": [
+  "Comedy",
+  "Adventure",
+  "Anime"
+ ],
+ "premiered": "2018-01-04",
+ "officialSite": "http://yurucamp.jp",
+ "externals": {
+  "tvrage": null,
+  "thetvdb": 330692,
+  "imdb": "tt7742120"
+ },
+ "image": {
+  "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/236/590293.jpg",
+  "original": "https://static.tvmaze.com/uploads/images/original_untouched/236/590293.jpg"
+ },
+ "summary": "<p><b>A made-up text</b> about a show.</p>",
+ "_embedded": {
+  "akas": [
+   {
+    "name": "Yurukyan",
+    "country": {
+     "code": "JP"
+    }
+   },
+   {
+    "name": "ゆるキャン△",
+    "country": {
+     "code": "JP"
+    }
+   },
+   {
+    "name": "Laid Back Camp",
+    "country": {
+     "code": "US"
+    }
+   },
+   {
+    "name": "Дівчачий табір",
+    "country": {
+     "code": "UA"
+    }
+   },
+   {
+    "name": "Yuru Camp△",
+    "country": {
+     "code": "JP"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,254 @@
+{
+ "more": false,
+ "results": [
+  {
+   "alttitle": null,
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [
+    {
+     "label": "Wikipedia (en)",
+     "url": "https://en.wikipedia.org/wiki/Summer_Pockets"
+    },
+    {
+     "label": "Wikipedia (ja)",
+     "url": "https://ja.wikipedia.org/wiki/Summer_Pockets"
+    },
+    {
+     "label": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q28002085"
+    }
+   ],
+   "id": "v20424",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv.t/30/85430.jpg",
+    "url": "https://t.vndb.org/cv/30/85430.jpg",
+    "violence": 0,
+    "votecount": 14
+   },
+   "released": "2018-06-29",
+   "tags": [
+    {
+     "category": "cont",
+     "id": "g349",
+     "name": "Time Loop",
+     "rating": 3,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g424",
+     "name": "Island",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g851",
+     "name": "Insert Songs",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1366",
+     "name": "Reunion",
+     "rating": 3,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g1299",
+     "name": "Fictional Modern Day Japanese Island",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1373",
+     "name": "Heroine with a Fang",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g454",
+     "name": "Slice of Life",
+     "rating": 2.71428561210632,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g104",
+     "name": "Comedy",
+     "rating": 2.625,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g168",
+     "name": "Life and Death Drama",
+     "rating": 2.53333330154419,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g96",
+     "name": "Romance",
+     "rating": 2.3125,
+     "spoiler": 0
+    }
+   ],
+   "title": "Summer Pockets",
+   "titles": [
+    {
+     "lang": "en",
+     "latin": null,
+     "official": true,
+     "title": "Summer Pockets"
+    },
+    {
+     "lang": "ja",
+     "latin": null,
+     "official": true,
+     "title": "Summer Pockets"
+    }
+   ]
+  },
+  {
+   "alttitle": null,
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [],
+   "id": "v69324",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv.t/96/155796.jpg",
+    "url": "https://t.vndb.org/cv/96/155796.jpg",
+    "violence": 0,
+    "votecount": 5
+   },
+   "released": "2026-12-18",
+   "tags": [
+    {
+     "category": "tech",
+     "id": "g2407",
+     "name": "Save Memo Function",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g760",
+     "name": "Summer",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g424",
+     "name": "Island",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g2926",
+     "name": "2000s",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g728",
+     "name": "Protagonist with a Face",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g454",
+     "name": "Slice of Life",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g96",
+     "name": "Romance",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g104",
+     "name": "Comedy",
+     "rating": 2,
+     "spoiler": 0
+    }
+   ],
+   "title": "Summer Pockets Sunnyside Stories",
+   "titles": [
+    {
+     "lang": "ja",
+     "latin": null,
+     "official": true,
+     "title": "Summer Pockets Sunnyside Stories"
+    }
+   ]
+  },
+  {
+   "alttitle": "夏日口袋：夏日绚烂之中",
+   "description": "A made-up text.\n\n[From [url=https://example.com/]an example[/url]]",
+   "extlinks": [],
+   "id": "v50957",
+   "image": null,
+   "released": "2024-04-07",
+   "tags": [
+    {
+     "category": "tech",
+     "id": "g709",
+     "name": "Kinetic Novel",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g2212",
+     "name": "Unoriginal Soundtrack",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g3459",
+     "name": "Unoriginal Graphics",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g3686",
+     "name": "Text to Speech Voices",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g3356",
+     "name": "Japanese Voice Acting (For Non-OJLVNs)",
+     "rating": 2,
+     "spoiler": 0
+    }
+   ],
+   "title": "Summer Pockets: Xiari Xuanlan Zhi Zhong",
+   "titles": [
+    {
+     "lang": "ja",
+     "latin": "\"Summer Pockets\" short story ~Natsu no Mabushisa no Naka de~ [Sorakado Ao Hen]",
+     "official": false,
+     "title": "「Summer Pockets」ショートストーリー ～夏の眩しさの中で～【空門 蒼 編】"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="same-origin">
+<meta name="theme-color" content="">
+<meta name="apple-mobile-web-app-title" content="Michi">
+<title>Michi</title>
+<link rel="icon" sizes="16x16" href="/assets/icons/tab-16.png">
+<link rel="icon" sizes="32x32" href="/assets/icons/tab-32.png">
+<link rel="icon" sizes="48x48" href="/assets/icons/tab-48.png">
+<link rel="apple-touch-icon" href="/assets/icons/home-180.png">
+<link rel="manifest" href="/assets/michi.webmanifest">
+<script src="/assets/v/theme.js"></script>
+<link rel="stylesheet" href="/assets/v/app.css">
+<link rel="preload" href="/assets/fonts/seed2-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/seed2-400.woff2" as="font" type="font/woff2" crossorigin>
+<!-- scripts -->
+<script type="module" src="/assets/v/app.js"></script>
+</head>
+<body>
+<svg class="weaves" width="0" height="0" aria-hidden="true"><defs>
+  <pattern id="weave-1" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M-2 2l4-4M0 8l8-8M6 10l4-4"/></pattern>
+  <pattern id="weave-2" width="8" height="8" patternUnits="userSpaceOnUse"><path class="full" d="M2 .6a1.400 1.400 0 1 0 0 2.800 1.400 1.400 0 0 0 0-2.800M6 4.600a1.400 1.400 0 1 0 0 2.800 1.400 1.400 0 0 0 0-2.800"/></pattern>
+  <pattern id="weave-3" width="8" height="6" patternUnits="userSpaceOnUse"><path d="M0 3h8"/></pattern>
+  <pattern id="weave-4" width="6" height="8" patternUnits="userSpaceOnUse"><path d="M3 0v8"/></pattern>
+  <pattern id="weave-5" width="10" height="10" patternUnits="userSpaceOnUse"><path class="full" d="M0 0h5v5H0zM5 5h5v5H5z"/></pattern>
+  <pattern id="weave-6" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M-2 2l4-4M0 8l8-8M6 10l4-4M-2 6l4 4M0 0l8 8M6-2l4 4"/></pattern>
+  <pattern id="weave-7" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M4 2v4M2 4h4"/></pattern>
+</defs></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="frame">
+  <header>
+    <a class="brand" href="/"><svg class="mark" width="22" height="22" viewBox="9 9 46 46" aria-hidden="true"><path d="M27.88 14.69Q27.66 14.29 27.34 13.86Q27.03 13.43 26.67 12.98Q26.49 12.75 26.49 12.53Q26.49 12.08 27.03 12.03L33.25 10.99Q33.84 10.9 34.11 11.31Q34.7 12.03 35.2 12.91Q35.69 13.79 36.14 14.69H39.39Q39.93 13.93 40.41 13.07Q40.88 12.21 41.15 11.49Q41.42 10.9 42.01 10.95L48.28 11.94Q49.14 12.08 48.78 12.84Q48.55 13.29 48.24 13.77Q47.92 14.24 47.61 14.69H51.62Q52.34 14.69 52.34 15.42V20.02Q52.34 20.74 51.62 20.74H40.97Q40.84 21.1 40.7 21.49Q40.57 21.87 40.38 22.23H50Q50.72 22.23 50.72 22.95V42.45Q50.72 43.17 50 43.17H25.81Q25.09 43.17 25.09 42.45V22.95Q25.09 22.23 25.81 22.23H32.08Q32.26 21.87 32.42 21.49Q32.58 21.1 32.71 20.74H24.18Q23.55 20.74 23.42 20.24H23.37Q23.37 20.29 23.35 20.29Q23.33 20.29 23.33 20.29L18.09 23.99Q17.91 24.13 17.69 24.13Q17.32 24.13 17.1 23.72Q14.98 19.48 11.73 16.36Q11.46 16.09 11.46 15.87Q11.46 15.64 11.82 15.37L16.74 11.85Q17.01 11.67 17.19 11.67Q17.41 11.67 17.73 11.9Q21.48 14.92 23.46 19.07V15.42Q23.46 14.69 24.18 14.69zM11.32 27.51Q11.32 26.79 12.04 26.79H22.51Q23.24 26.79 23.24 27.51V40.64Q23.91 42.18 24.84 43.1Q25.76 44.03 27.41 44.5Q29.06 44.97 31.72 45.15Q32.49 45.2 33.57 45.22Q34.65 45.25 35.92 45.25Q38.22 45.25 41.08 45.15Q43.95 45.06 47.06 44.86Q50.18 44.66 53.25 44.34Q54.24 44.25 53.92 45.15L51.71 51.74Q51.53 52.33 50.94 52.38Q49.41 52.47 47.15 52.58Q44.9 52.69 42.35 52.74Q39.8 52.78 37.32 52.78Q35.6 52.78 34.02 52.74Q32.44 52.69 31.22 52.65Q27.12 52.42 24.39 51.47Q21.66 50.53 19.72 48.49Q19.45 48.81 18.77 49.53Q18.09 50.25 17.23 51.07Q16.38 51.88 15.65 52.47Q14.93 53.05 14.62 53.05Q14.26 53.05 14.03 52.69L10.15 46.64Q9.74 46.01 10.46 45.65Q11.64 45.02 13.01 44.14Q14.39 43.26 15.43 42.4V34.37H12.04Q11.32 34.37 11.32 33.65zM42.73 28.41V26.83H33.03V28.41zM33.03 31.66V33.33H42.73V31.66zM33.03 36.54V38.3H42.73V36.54z"/></svg><span>Michi</span></a>
+    <nav id="pages" aria-label="Pages"></nav>
+    <a class="icbtn" id="to-settings" href="/settings" aria-label="Settings" title="Settings"></a>
+    <div class="actions" id="actions"></div>
+  </header>
+  <div id="wall"></div>
+  <main id="main" tabindex="-1">
+    <noscript><p class="card">Michi needs JavaScript. Allow it for this site, then reload the page.</p></noscript>
+  </main>
+</div>
+<div class="noteline" id="note" role="status"></div>
+<div class="vh" id="heard" role="status"></div>
+</body>
+</html>

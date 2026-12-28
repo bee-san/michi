@@ -1,0 +1,23 @@
+# Michi as a systemd user unit. docs/DEPLOY.md says how to install it.
+[Unit]
+Description=Michi, a Japanese study tracker
+
+[Service]
+ExecStart=%h/.local/bin/michi serve
+EnvironmentFile=-%h/.config/michi.env
+Restart=always
+RestartSec=5
+# One pool of memory for all threads. Otherwise each keeps one of its own, and
+# with twelve thousand entries that came to 250 MB, in place of 40.
+Environment=MALLOC_ARENA_MAX=1
+# Reading Anki's whole history is what needs most.
+MemoryMax=384M
+UMask=0077
+# Everything but its own data is read-only for Michi.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=%h/.local/share/michi
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

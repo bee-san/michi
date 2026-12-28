@@ -1,0 +1,331 @@
+{
+ "more": true,
+ "results": [
+  {
+   "alttitle": null,
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [
+    {
+     "label": "Wikipedia (en)",
+     "url": "https://en.wikipedia.org/wiki/Air_(video_game)"
+    },
+    {
+     "label": "Wikipedia (ja)",
+     "url": "https://ja.wikipedia.org/wiki/AIR_(ゲーム)"
+    },
+    {
+     "label": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q405497"
+    }
+   ],
+   "id": "v36",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv.t/04/103904.jpg",
+    "url": "https://t.vndb.org/cv/04/103904.jpg",
+    "violence": 0,
+    "votecount": 14
+   },
+   "released": "2000-09-08",
+   "tags": [
+    {
+     "category": "cont",
+     "id": "g133",
+     "name": "Male Protagonist",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g181",
+     "name": "One True End",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1309",
+     "name": "Dream",
+     "rating": 3,
+     "spoiler": 1
+    },
+    {
+     "category": "cont",
+     "id": "g2147",
+     "name": "Unavoidable Heroine Death",
+     "rating": 3,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g3171",
+     "name": "High School Student Heroine",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "ero",
+     "id": "g3172",
+     "name": "Sex with Protagonist Only",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g454",
+     "name": "Slice of Life",
+     "rating": 2.33333325386047,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g96",
+     "name": "Romance",
+     "rating": 2.21052622795105,
+     "spoiler": 0
+    }
+   ],
+   "title": "AIR",
+   "titles": [
+    {
+     "lang": "en",
+     "latin": null,
+     "official": true,
+     "title": "AIR"
+    },
+    {
+     "lang": "ja",
+     "latin": null,
+     "official": true,
+     "title": "AIR"
+    }
+   ]
+  },
+  {
+   "alttitle": "Airs (エアーズ)",
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [],
+   "id": "v12081",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv/78/15378.jpg",
+    "url": "https://t.vndb.org/cv/78/15378.jpg",
+    "violence": 0,
+    "votecount": 14
+   },
+   "released": "2009-10",
+   "tags": [
+    {
+     "category": "tech",
+     "id": "g32",
+     "name": "ADV",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g96",
+     "name": "Romance",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g133",
+     "name": "Male Protagonist",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g235",
+     "name": "No Sexual Content",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g523",
+     "name": "Student Club",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g564",
+     "name": "Transfer Student Heroine",
+     "rating": 2,
+     "spoiler": 0
+    }
+   ],
+   "title": "Airs",
+   "titles": [
+    {
+     "lang": "ja",
+     "latin": "Airs",
+     "official": true,
+     "title": "Airs (エアーズ)"
+    }
+   ]
+  },
+  {
+   "alttitle": null,
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [
+    {
+     "label": "Renai.us",
+     "url": "https://renai.us/game/airen"
+    }
+   ],
+   "id": "v20554",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv/00/31500.jpg",
+    "url": "https://t.vndb.org/cv/00/31500.jpg",
+    "violence": 0,
+    "votecount": 14
+   },
+   "released": "2017-01-06",
+   "tags": [
+    {
+     "category": "cont",
+     "id": "g838",
+     "name": "Foreigner Protagonist",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1165",
+     "name": "Arranged Marriage",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1217",
+     "name": "Past China",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g203",
+     "name": "Nameable Protagonist",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g235",
+     "name": "No Sexual Content",
+     "rating": 2,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g606",
+     "name": "Branching Plot",
+     "rating": 2,
+     "spoiler": 0
+    }
+   ],
+   "title": "Airen",
+   "titles": [
+    {
+     "lang": "en",
+     "latin": null,
+     "official": true,
+     "title": "Airen"
+    }
+   ]
+  },
+  {
+   "alttitle": null,
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [
+    {
+     "label": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q64826749"
+    },
+    {
+     "label": "MobyGames",
+     "url": "https://www.mobygames.com/game/92638/"
+    },
+    {
+     "label": "GameFAQs",
+     "url": "https://gamefaqs.gamespot.com/-/209222-"
+    }
+   ],
+   "id": "v21085",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv.t/00/80100.jpg",
+    "url": "https://t.vndb.org/cv/00/80100.jpg",
+    "violence": 0,
+    "votecount": 14
+   },
+   "released": "2017-04-04",
+   "tags": [
+    {
+     "category": "cont",
+     "id": "g692",
+     "name": "Proactive Protagonist",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1236",
+     "name": "Memory Alteration",
+     "rating": 3,
+     "spoiler": 1
+    },
+    {
+     "category": "cont",
+     "id": "g1869",
+     "name": "Strong Female Protagonist",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g235",
+     "name": "No Sexual Content",
+     "rating": 2.5,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g994",
+     "name": "Medieval Fantasy",
+     "rating": 2.5,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g139",
+     "name": "Fighting Protagonist",
+     "rating": 2.33333325386047,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g19",
+     "name": "Mystery",
+     "rating": 2,
+     "spoiler": 0
+    }
+   ],
+   "title": "AIRIS",
+   "titles": [
+    {
+     "lang": "en",
+     "latin": null,
+     "official": true,
+     "title": "AIRIS"
+    }
+   ]
+  }
+ ]
+}

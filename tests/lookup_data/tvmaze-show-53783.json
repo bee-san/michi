@@ -1,0 +1,64 @@
+{
+ "id": 53783,
+ "url": "https://www.tvmaze.com/shows/53783/yuru-camp",
+ "name": "Yuru Camp",
+ "type": "Scripted",
+ "language": "Japanese",
+ "genres": [
+  "Drama",
+  "Comedy",
+  "Adventure"
+ ],
+ "premiered": "2020-01-10",
+ "officialSite": "https://www.tv-tokyo.co.jp/yurucamp/",
+ "externals": {
+  "tvrage": null,
+  "thetvdb": 377094,
+  "imdb": "tt11311514"
+ },
+ "image": {
+  "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/300/751929.jpg",
+  "original": "https://static.tvmaze.com/uploads/images/original_untouched/300/751929.jpg"
+ },
+ "summary": "<p><b>A made-up text</b> about a show.</p>",
+ "_embedded": {
+  "akas": [
+   {
+    "name": "ゆるキャン△",
+    "country": {
+     "code": "JP"
+    }
+   },
+   {
+    "name": "ゆるキャン",
+    "country": {
+     "code": "JP"
+    }
+   },
+   {
+    "name": "Yarukyan",
+    "country": null
+   },
+   {
+    "name": "Laid-Back Camp",
+    "country": null
+   },
+   {
+    "name": "Yuru Camp△",
+    "country": null
+   },
+   {
+    "name": "Лагерь на свежем воздухе",
+    "country": {
+     "code": "RU"
+    }
+   },
+   {
+    "name": "Лагерь отдыха",
+    "country": {
+     "code": "RU"
+    }
+   }
+  ]
+ }
+}

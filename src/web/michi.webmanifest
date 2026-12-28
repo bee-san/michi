@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Michi",
+  "short_name": "Michi",
+  "description": "Japanese study, one day after the other",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e6eaef",
+  "theme_color": "#e6eaef",
+  "icons": [
+    { "src": "/assets/icons/home-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icons/home-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/icons/mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/assets/icons/mono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome" }
+  ],
+  "shortcuts": [
+    { "name": "Shelf", "url": "/shelf" },
+    { "name": "Goals", "url": "/goals" },
+    { "name": "Charts", "url": "/charts" }
+  ]
+}

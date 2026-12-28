@@ -1,0 +1,119 @@
+{
+ "more": false,
+ "results": [
+  {
+   "alttitle": null,
+   "description": "A made-up text in place of the real one.",
+   "extlinks": [
+    {
+     "label": "Wikipedia (en)",
+     "url": "https://en.wikipedia.org/wiki/Summer_Pockets"
+    },
+    {
+     "label": "Wikipedia (ja)",
+     "url": "https://ja.wikipedia.org/wiki/Summer_Pockets"
+    },
+    {
+     "label": "Wikidata",
+     "url": "https://www.wikidata.org/wiki/Q28002085"
+    }
+   ],
+   "id": "v20424",
+   "image": {
+    "sexual": 0,
+    "thumbnail": "https://t.vndb.org/cv.t/30/85430.jpg",
+    "url": "https://t.vndb.org/cv/30/85430.jpg",
+    "violence": 0,
+    "votecount": 14
+   },
+   "released": "2018-06-29",
+   "tags": [
+    {
+     "category": "cont",
+     "id": "g349",
+     "name": "Time Loop",
+     "rating": 3,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g424",
+     "name": "Island",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "tech",
+     "id": "g851",
+     "name": "Insert Songs",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1366",
+     "name": "Reunion",
+     "rating": 3,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g1299",
+     "name": "Fictional Modern Day Japanese Island",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g1373",
+     "name": "Heroine with a Fang",
+     "rating": 3,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g454",
+     "name": "Slice of Life",
+     "rating": 2.71428561210632,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g104",
+     "name": "Comedy",
+     "rating": 2.625,
+     "spoiler": 0
+    },
+    {
+     "category": "cont",
+     "id": "g168",
+     "name": "Life and Death Drama",
+     "rating": 2.53333330154419,
+     "spoiler": 2
+    },
+    {
+     "category": "cont",
+     "id": "g96",
+     "name": "Romance",
+     "rating": 2.3125,
+     "spoiler": 0
+    }
+   ],
+   "title": "Summer Pockets",
+   "titles": [
+    {
+     "lang": "en",
+     "latin": null,
+     "official": true,
+     "title": "Summer Pockets"
+    },
+    {
+     "lang": "ja",
+     "latin": null,
+     "official": true,
+     "title": "Summer Pockets"
+    }
+   ]
+  }
+ ]
+}

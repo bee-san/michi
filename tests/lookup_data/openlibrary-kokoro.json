@@ -1,0 +1,51 @@
+{
+ "numFound": 50,
+ "docs": [
+  {
+   "author_name": [
+    "夏目漱石"
+   ],
+   "cover_i": 6910184,
+   "first_publish_year": 1914,
+   "key": "/works/OL16087935W",
+   "title": "こころ"
+  },
+  {
+   "author_name": [
+    "ろびこ"
+   ],
+   "first_publish_year": 2016,
+   "key": "/works/OL44281678W",
+   "title": "僕と君の大切な話"
+  },
+  {
+   "author_name": [
+    "なおころ"
+   ],
+   "first_publish_year": 2021,
+   "key": "/works/OL27522867W",
+   "title": "時間を味方につける資産サイト構築論【戦略編】ユーザー指向型Web制作の王道フレームワーク"
+  },
+  {
+   "author_name": [
+    "みうらひろこ"
+   ],
+   "first_publish_year": 2015,
+   "key": "/works/OL45724997W",
+   "title": "渚の午後"
+  },
+  {
+   "author_name": [
+    "夏目漱石"
+   ],
+   "first_publish_year": 1917,
+   "key": "/works/OL45273240W",
+   "title": "こころ"
+  },
+  {
+   "first_publish_year": 1914,
+   "key": "/works/OL15297570W",
+   "title": "こころ"
+  }
+ ]
+}

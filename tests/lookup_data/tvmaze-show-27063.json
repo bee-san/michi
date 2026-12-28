@@ -1,0 +1,51 @@
+{
+ "id": 27063,
+ "url": "https://www.tvmaze.com/shows/27063/kodoku-no-gurume",
+ "name": "Kodoku no Gurume",
+ "type": "Scripted",
+ "language": "Japanese",
+ "genres": [
+  "Drama",
+  "Food"
+ ],
+ "premiered": "2012-01-04",
+ "officialSite": "https://www.tv-tokyo.co.jp/kodokunogurume/",
+ "externals": {
+  "tvrage": null,
+  "thetvdb": 260548,
+  "imdb": "tt2146543"
+ },
+ "image": {
+  "medium": "https://static.tvmaze.com/uploads/images/medium_portrait/106/267321.jpg",
+  "original": "https://static.tvmaze.com/uploads/images/original_untouched/106/267321.jpg"
+ },
+ "summary": "<p><b>A made-up text</b> about a show.</p>",
+ "_embedded": {
+  "akas": [
+   {
+    "name": "The Solitary Gourmet",
+    "country": {
+     "code": "JP"
+    }
+   },
+   {
+    "name": "孤独のグルメ",
+    "country": {
+     "code": "JP"
+    }
+   },
+   {
+    "name": "고독한 미식가",
+    "country": {
+     "code": "KR"
+    }
+   },
+   {
+    "name": "Одинокий гурман",
+    "country": {
+     "code": "RU"
+    }
+   }
+  ]
+ }
+}

@@ -1,0 +1,39 @@
+//! Michi (道, the path): a private Japanese study tracker. Goals first,
+//! tracking second. docs/SCHEMA.md has the tables.
+
+pub mod access;
+pub mod achievements;
+pub mod anki;
+pub mod api;
+pub mod apps;
+pub mod colours;
+pub mod copies;
+pub mod days;
+pub mod db;
+pub mod devices;
+pub mod entries;
+pub mod error;
+pub mod facts;
+pub mod fields;
+pub mod goals;
+pub mod habits;
+pub mod heading;
+pub mod ingest;
+pub mod kanji;
+pub mod lines;
+pub mod lookup;
+pub mod mcp;
+pub mod milestones;
+pub mod model;
+pub mod moves;
+pub mod pictures;
+pub mod plans;
+pub mod progress;
+pub mod recap;
+pub mod rest;
+pub mod spans;
+pub mod speed;
+pub mod titles;
+pub mod totals;
+pub mod web;
+pub mod words;
