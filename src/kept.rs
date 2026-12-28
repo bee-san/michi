@@ -7,9 +7,10 @@
 //! when another one has changed something, such as `michi anki sync`. So nobody
 //! who writes has to think of this.
 //!
-//! After a change everything is worked out again. Only the entries, by far the
-//! most rows, aren't all read again: SQLite names each row that changes. If it
-//! counted more changes than it named, or fewer, they are.
+//! After a change everything is read again. Only the entries, by far the most
+//! rows, aren't: SQLite names each row that changes. If it counted more changes
+//! than it named, or fewer, they are too. What was worked out before stays if it
+//! comes from exactly the same as now, as after a milestone was seen.
 //!
 //! A build for tests works everything out each time as well, and compares.
 //!
@@ -86,9 +87,19 @@ struct Kept {
     state: Option<State>,
     entries: Option<Entries>,
     log: Option<Log>,
-    /// Those of `log`. With a timer they are never kept, since it goes on.
-    titles: Option<Arc<Vec<Title>>>,
     known: Option<Arc<Known>>,
+    /// The log that was worked out last, also if there was a change since.
+    last_log: Option<Log>,
+    /// The same for titles. With a timer they are never kept, since it goes on.
+    titles: Option<Titles>,
+}
+
+/// Titles, and all that they come from.
+struct Titles {
+    all: Arc<Vec<Title>>,
+    log: Log,
+    activities: Vec<Activity>,
+    notes: Notes,
 }
 
 impl Store {
@@ -132,6 +143,7 @@ impl Store {
             let ours = old.ours + changes.rows;
             State { ours, ..old } == state
         });
+        (kept.last_log, kept.titles) = (old.last_log, old.titles);
         if named_all {
             kept.known = old.known.filter(|_| !changes.known);
             kept.entries = match old.entries {
@@ -180,29 +192,34 @@ impl Store {
             kept.entries = Some(entries.into_iter().map(|(row, entry)| (row, Arc::new(entry))).collect());
         }
         let entries = kept.entries.iter().flatten().map(|(_, entry)| entry.clone()).collect();
-        let log = Log::of(Arc::new(Read::new(&self.conn, entries)?), now);
+        let read = Read::new(&self.conn, entries)?;
+        let log = match &kept.last_log {
+            Some(last) => last.after(read, now),
+            None => Log::of(Arc::new(read), now),
+        };
         debug_assert!(log == Log::read(&self.conn, now)?, "an entry that was kept is an old one");
-        kept.log = Some(log.clone());
+        (kept.log, kept.last_log) = (Some(log.clone()), Some(log.clone()));
         Ok(log)
     }
 
     /// Every title of a log.
     pub fn titles(&self, log: &Log, activities: &[Activity]) -> anyhow::Result<Arc<Vec<Title>>> {
-        let work_out = || anyhow::Ok(titles::titles(log, activities, &Notes::read(&self.conn)?));
         let is_kept = self.look()? && self.kept.borrow().log.as_ref().is_some_and(|kept| kept.is(log));
+        let notes = Notes::read(&self.conn)?;
         if !is_kept || log.timer().is_some() {
-            return Ok(Arc::new(work_out()?));
+            return Ok(Arc::new(titles::titles(log, activities, &notes)));
         }
-        let kept = self.kept.borrow().titles.clone();
-        if let Some(titles) = kept {
-            debug_assert!(*titles == work_out()?, "the titles that were kept are old ones");
-            return Ok(titles);
+        let mut kept = self.kept.borrow_mut();
+        let is_same = |old: &&Titles| old.log.is(log) && old.activities == activities && old.notes == notes;
+        if let Some(titles) = kept.titles.as_ref().filter(is_same) {
+            let is_new = || *titles.all == titles::titles(log, activities, &notes);
+            debug_assert!(is_new(), "the titles that were kept are old ones");
+            return Ok(titles.all.clone());
         }
-        let titles = Arc::new(work_out()?);
-        if self.can_keep() {
-            self.kept.borrow_mut().titles = Some(titles.clone());
-        }
-        Ok(titles)
+        let all = Arc::new(titles::titles(log, activities, &notes));
+        kept.titles =
+            Some(Titles { all: all.clone(), log: log.clone(), activities: activities.to_vec(), notes });
+        Ok(all)
     }
 
     /// What is known about all titles.

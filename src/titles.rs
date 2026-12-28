@@ -125,7 +125,7 @@ pub fn is_games(activity: &Activity) -> bool {
 }
 
 /// A row of the table.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct Row {
     activity_id: String,
     name: String,
@@ -143,7 +143,7 @@ pub struct Mark {
 }
 
 /// What they have said about titles.
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub struct Notes(HashMap<String, Row>, Wanted);
 
 /// The IDs of titles with a goal, or with a cover or facts that they chose.

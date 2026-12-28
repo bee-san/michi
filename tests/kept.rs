@@ -311,6 +311,35 @@ async fn what_was_undone_is_never_kept() {
     site.check("a change that was undone").await;
 }
 
+/// A page can need the log and not the titles, or neither, between two changes.
+#[tokio::test]
+async fn nothing_is_an_old_answer_if_little_was_asked_for_between_two_changes() {
+    let site = Site::new();
+    let titles = async || site.get("/titles").await["titles"].as_array().unwrap().len();
+    let add = async |title: &str, start: &str| {
+        let answer = Site::ask(&site.app, Method::POST, "/entries", Some(session(title, start, 30))).await;
+        assert_eq!(answer.0, 201);
+    };
+    // It changes the database, but nothing that a title comes from.
+    let rest = async |day: &str| {
+        let answer = Site::ask(&site.app, Method::PUT, "/rest-days", Some(json!({ "from": day }))).await;
+        assert_eq!(answer.0, 200);
+    };
+    add("こころ", "2026-12-18T10:00:00Z").await;
+    assert_eq!(titles().await, 1);
+    add("坊っちゃん", "2026-12-18T11:00:00Z").await;
+    site.get("/history?from=2026-12-01&to=2026-12-31").await;
+    rest("2026-12-10").await;
+    assert_eq!(titles().await, 2);
+    add("三四郎", "2026-12-18T12:00:00Z").await;
+    rest("2026-12-11").await;
+    site.get("/history?from=2026-12-01&to=2026-12-31").await;
+    rest("2026-12-12").await;
+    site.get("/history?from=2026-12-01&to=2026-12-31").await;
+    assert_eq!(titles().await, 3);
+    site.check("little was asked for").await;
+}
+
 /// What SQLite does without naming the rows, or by numbering them anew.
 #[tokio::test]
 async fn nothing_is_an_old_answer_after_what_sqlite_doesnt_tell() {

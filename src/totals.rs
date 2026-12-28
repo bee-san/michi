@@ -346,6 +346,22 @@ impl Read {
         }
     }
 
+    /// Whether this adds up to the same as another one. Goals and rest days are
+    /// all that [`Sums`] and titles don't come from.
+    fn adds_up_like(&self, other: &Self) -> bool {
+        let Self { calendar, goals: _, rest: _, entries, offsets, began, filed, old_notes, day_chars, cards } =
+            self;
+        *calendar == other.calendar
+            && *offsets == other.offsets
+            && *began == other.began
+            && *filed == other.filed
+            && *old_notes == other.old_notes
+            && *day_chars == other.day_chars
+            && *cards == other.cards
+            && entries.len() == other.entries.len()
+            && entries.iter().zip(&other.entries).all(|(one, other)| Arc::ptr_eq(one, other) || one == other)
+    }
+
     /// Whether an entry was only a card on a note they had already. It adds
     /// nothing to its day, and is no part of it.
     pub fn is_old_note(&self, entry: &Entry) -> bool {
@@ -499,6 +515,14 @@ impl Log {
         Self { now, today: read.calendar.day_of(now), sums: Arc::new(Sums::of(&read, now)), read }
     }
 
+    /// The log after a change. What was added up before stays, if it still is that.
+    pub fn after(&self, read: Read, now: DateTime<Utc>) -> Self {
+        if read.timer().is_some() || !read.adds_up_like(&self.read) {
+            return Self::of(Arc::new(read), now);
+        }
+        Self { now, today: read.calendar.day_of(now), read: Arc::new(read), sums: self.sums.clone() }
+    }
+
     /// The same log at another time. Without a timer, only today is another.
     pub fn at(&self, now: DateTime<Utc>) -> Self {
         if now != self.now && self.timer().is_some() {
@@ -527,7 +551,8 @@ impl Log {
         Self::of(Arc::new(read), self.now)
     }
 
-    /// Whether both are the same log at the same time, without comparing them.
+    /// Whether both come to the same, and so have the same titles as far as the
+    /// log says. It doesn't compare them, so it can say no when they do.
     pub fn is(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.sums, &other.sums)
     }
