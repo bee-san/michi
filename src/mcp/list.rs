@@ -169,7 +169,7 @@ fn describe(name: &str, kinds: &str) -> (&'static str, Value, &'static [&'static
             &[],
         ),
         "data_sources" => (
-            "When Anki and the other apps (GameSentenceMiner, Telly, LearnFromGames, Gromit Reader, Tidepool) \
+            "When Anki and the other apps (GameSentenceMiner, Telly, LearnFromGames, Blood Sentence Miner, Gromit Reader, Tidepool) \
              last sent data, whether that worked, and when each bot last called. Use it when numbers seem to \
              be missing or the user asks when something last synced.",
             json!({}),

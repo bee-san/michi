@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema/014_lines.sql"),
     include_str!("schema/015_finish.sql"),
     include_str!("schema/016_achievements.sql"),
+    include_str!("schema/017_bsm.sql"),
 ];
 
 /// The version a database is at once every migration has run.

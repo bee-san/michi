@@ -6,6 +6,7 @@
 //! ([`runs`]), so a few new lines at a time end up as one session. Tidepool has
 //! a log of its own, whose entries are copied as they are.
 
+pub mod bsm;
 pub mod gromit;
 pub mod gsm;
 pub mod lfg;

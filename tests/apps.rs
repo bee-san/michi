@@ -20,11 +20,12 @@ use tower::ServiceExt;
 const GSM: &str = include_str!("apps_data/gsm.sql");
 const TELLY: &str = include_str!("apps_data/telly.sql");
 const LFG: &str = include_str!("apps_data/lfg.sql");
+const BSM: &str = include_str!("apps_data/bsm.sql");
 const GROMIT: &str = include_str!("apps_data/gromit.sql");
 const TIDEPOOL: &str = include_str!("apps_data/tidepool.sql");
 
-const APPS: [(&str, &str); 5] =
-    [("gsm", GSM), ("telly", TELLY), ("lfg", LFG), ("gromit", GROMIT), ("tidepool", TIDEPOOL)];
+const APPS: [(&str, &str); 6] =
+    [("gsm", GSM), ("telly", TELLY), ("lfg", LFG), ("bsm", BSM), ("gromit", GROMIT), ("tidepool", TIDEPOOL)];
 
 /// Friday 18 December 2026, 20:00 in London.
 fn friday() -> DateTime<Utc> {
@@ -287,6 +288,22 @@ async fn learnfromgames_gives_reading_time_and_cards() {
     )
     .await;
     assert_eq!(site.day("2026-12-18").await, (10, 30, 2, of("lfg")));
+}
+
+#[tokio::test]
+async fn blood_sentence_miner_gives_reading_time_and_cards() {
+    let site = Site::new();
+    assert_eq!(site.file("bsm", &Data::new(BSM)).await, (2, 0, 0));
+    assert_entries(
+        &site,
+        "2026-12-18",
+        &[
+            ("Visual novels", "ドラゴンクエスト", "16:00:00", 10, 36, 4, 1),
+            ("Visual novels", "ドラゴンクエスト", "19:00:00", 0, 0, 0, 1),
+        ],
+    )
+    .await;
+    assert_eq!(site.day("2026-12-18").await, (10, 36, 2, of("bsm")));
 }
 
 #[tokio::test]

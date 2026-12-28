@@ -98,7 +98,7 @@ fn file_game(conn: &Connection, now: chrono::DateTime<chrono::Utc>, id: &str) ->
             facts.kind.as_deref() == Some("Video game")
                 && !facts.links.iter().any(|link| link.url.starts_with("https://vndb.org/v"))
         });
-        let apps = [Source::Gsm.as_str(), Source::Lfg.as_str()];
+        let apps = [Source::Gsm.as_str(), Source::Lfg.as_str(), Source::Bsm.as_str()];
         let from_app = title.names.iter().any(|name| name.sources.iter().any(|source| apps.contains(source)));
         let is_novel = activities.iter().any(|activity| {
             activity.id == title.activity_id && activity.builtin.as_deref() == Some("visual_novels")

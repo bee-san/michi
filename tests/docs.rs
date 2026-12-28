@@ -24,9 +24,10 @@ use serde_json::Value;
 const DOCUMENT: &str = "docs/API.md";
 
 /// The files the examples send.
-const APPS: [(&str, &str); 5] = [
+const APPS: [(&str, &str); 6] = [
     ("gsm.db", include_str!("apps_data/gsm.sql")),
     ("lfg.db", include_str!("apps_data/lfg.sql")),
+    ("bsm.db", include_str!("apps_data/bsm.sql")),
     ("reading-log.sqlite", include_str!("apps_data/gromit.sql")),
     ("telly-log.sqlite", include_str!("apps_data/telly.sql")),
     ("tidepool.db", include_str!("apps_data/tidepool.sql")),
