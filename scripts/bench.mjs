@@ -9,6 +9,10 @@
 //     node scripts/bench.mjs --program new --against old    two builds of the demo in turn
 //     node scripts/bench.mjs --list               what is timed and what isn't, without timing
 //     node scripts/bench.mjs --compare a.json b.json        two results next to each other
+//     node scripts/bench.mjs --compare a.json               the two builds of one result
+//
+// Two results that were made an hour apart can differ by a quarter with the same build, if
+// the computer does other work as well. So a change is only judged by two builds in turn.
 //
 // Needs Node 22.5 or later and Chromium (CHROME names it, if it isn't found), and builds the
 // demo with Cargo unless --program names one. With Caddy on the PATH, or named by CADDY, the
@@ -94,6 +98,9 @@ const spread = (list) => {
   return sorted[Math.floor((sorted.length - 1) * 0.75)] - sorted[Math.floor((sorted.length - 1) * 0.25)];
 };
 const main = (one) => (one.kind === "page" || one.leads ? "drawn" : one.kind === "press" ? "done" : "time");
+/** What is compared: when it is there, and in the browser also the first answer to a press
+ * and the longest time in which the page did nothing else. */
+const measures = (one) => (one.kind === "page" ? [["drawn"], ["longest", "longest task"]] : one.kind === "press" ? [[main(one)], ["first", "first answer"], ["longest", "longest task"]] : [["time"]]);
 const idOf = (one) => [one.kind, one.place, one.name, one.way].filter(Boolean).join(" | ");
 
 function compare(a, b) {
@@ -101,11 +108,15 @@ function compare(a, b) {
   for (const one of a) {
     const other = b.find((other) => idOf(other) === idOf(one));
     if (!other) continue;
-    const [was, is] = [one, other].map((each) => each.runs.map((run) => run[main(one)]));
-    const [before, after] = [middle(was), middle(is)];
-    const noise = Math.max(spread(was), spread(is));
-    rows.push({ id: idOf(one), before, after, noise, says: Math.abs(after - before) <= Math.max(noise, 2) ? "" : after < before ? "faster" : "slower" });
+    for (const [key, name] of measures(one)) {
+      const [was, is] = [one, other].map((each) => each.runs.map((run) => run[key]).filter((n) => n !== null));
+      if (!was.length || !is.length) continue;
+      const [before, after] = [middle(was), middle(is)];
+      const noise = Math.max(spread(was), spread(is));
+      rows.push({ id: [idOf(one), name].filter(Boolean).join(" | "), before, after, noise, says: Math.abs(after - before) <= Math.max(noise, 2) ? "" : after < before ? "faster" : "slower" });
+    }
   }
+  if (!rows.length) throw Error("These two have nothing in common");
   for (const { id, before, after, noise, says } of rows) console.log([id, `${ms(before)} → ${ms(after)} ms`, `noise ${ms(noise)}`, says].filter(Boolean).join(" | "));
   const apart = rows.filter((row) => row.before > 0).map((row) => (row.after / row.before - 1) * 100);
   const near = (limit) => Math.round((rows.filter((row) => Math.abs(row.after - row.before) <= Math.max(10, row.before * limit)).length / rows.length) * 100);
@@ -116,6 +127,8 @@ function compare(a, b) {
 /* ---------- The server ---------- */
 
 const folder = mkdtempSync(join(tmpdir(), "michi-bench-"));
+// Chromium's profile goes there too, so nothing is left if this is stopped half way.
+process.env.TMPDIR = folder;
 const running = new Set();
 process.on("exit", () => {
   for (const program of running) program.kill("SIGKILL");
@@ -163,9 +176,12 @@ async function serve(name, program, args) {
   const [port, front] = [await freePort(), caddy && (await freePort())];
   const tokens = join(folder, name);
   mkdirSync(tokens);
+  // The demo works on a copy of the log, and leaves it behind when it is stopped.
+  const copies = join(tokens, "copies");
   const site = { name, address: `http://localhost:${port}`, url: caddy ? `https://localhost:${front}` : `http://localhost:${port}`, memory: 0 };
   site.start = async () => {
-    site.program = start(program, ["--port", String(port), "--tokens", tokens, ...args]);
+    mkdirSync(copies);
+    site.program = start(program, ["--port", String(port), "--tokens", tokens, ...args], { TMPDIR: copies });
     let ended = false;
     site.program.gone.then(() => (ended = true));
     await until(() => {
@@ -178,6 +194,7 @@ async function serve(name, program, args) {
     site.memory = Math.max(site.memory, memoryOf(site.program.pid)?.most ?? 0);
     site.program.kill();
     await site.program.gone;
+    rmSync(copies, { recursive: true, force: true });
   };
   site.again = async () => {
     await site.stop();
@@ -210,9 +227,11 @@ async function learn(site) {
   const day = (at, n) => new Date(Date.parse(`${at}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const [today, { titles }, { activities }, lines, { decks }, { note_types: noteTypes }, { devices }] = await Promise.all(["/today", "/titles", "/activities", "/lines", "/anki/decks", "/anki/note-types", "/devices"].map((path) => site.api("GET", path)));
   const ago = (n) => day(today.day, -n);
-  // The one they have read most of what still goes on, and one that has no goal.
+  // The one they have read most of what still goes on, and one that has no goal. What is
+  // watched or listened to has no length, so not every button is there.
+  const heard = activities.filter((one) => ["watching", "listening"].includes(one.builtin)).map((one) => one.id);
   const works = titles.filter((title) => !title.general);
-  const going = works.filter((title) => !["finished", "dropped"].includes(title.status) && title.characters > 0).sort((a, b) => b.seconds - a.seconds);
+  const going = works.filter((title) => !["finished", "dropped"].includes(title.status) && title.characters > 0 && !heard.includes(title.activity_id)).sort((a, b) => b.seconds - a.seconds);
   const title = going[0] ?? works[0];
   const { plans } = await site.api("GET", "/goals");
   const other = works.find((one) => one !== title && !plans.some((plan) => plan.title_id === one.id));
@@ -551,7 +570,10 @@ function build() {
 }
 
 async function run() {
-  if (options.compare) return compare(...positionals.map((path) => JSON.parse(readFileSync(path, "utf8")).results));
+  if (options.compare) {
+    const [first, second] = positionals.map((path) => JSON.parse(readFileSync(path, "utf8")).results);
+    return second ? compare(first, second) : compare(...["old", "new"].map((name) => first.filter((one) => one.site === name)));
+  }
   const { all, problems } = everything();
   if (options.list) for (const { kind, key, timed, why } of all) console.log(`${kind} | ${key} | ${timed?.join("; ") ?? `not timed: it ${why}`}`);
   if (problems.length) {
@@ -585,6 +607,18 @@ async function run() {
     mkdirSync(join(root, "target"), { recursive: true });
     writeFileSync(options.out.startsWith("target/") ? root + options.out : options.out, JSON.stringify(report));
   };
+  const end = () => {
+    save();
+    for (const [name, most] of Object.entries(report.memory)) console.log(`The server ${name === "new" ? "" : `(${name}) `}used at most ${most} MB.`);
+    if (sites.length > 1) {
+      console.log("\nThe old build → the new one:");
+      compare(...["old", "new"].map((name) => report.results.filter((one) => one.site === name)));
+    }
+    if (report.failed.length) {
+      console.log(`${report.failed.length} couldn't be timed.`);
+      process.exitCode = 1;
+    }
+  };
   const keep = (site, what, run) => {
     let one = report.results.find((one) => one.site === site.name && idOf(one) === idOf(what));
     if (!one) report.results.push((one = { site: site.name, ...what, runs: [] }));
@@ -608,7 +642,7 @@ async function run() {
     await allTools(sites, known, runs, keep);
     say(from);
   }
-  if (!parts.includes("pages") && !parts.includes("presses")) return save();
+  if (!parts.includes("pages") && !parts.includes("presses")) return end();
 
   const b = await chromium(sites);
   /** Runs one of them so often, for each build in turn. One mistake is forgiven, since Chromium makes some too. */
@@ -627,9 +661,8 @@ async function run() {
         }
         report.failed.push({ ...what, problem: problem.message.split("\n")[0] });
         console.log(`${idOf(what)}: FAILED, ${problem.message.split("\n")[0]}`);
-        break;
+        return say(from);
       }
-      if (mistakes > 1) break;
     }
     say(from);
   };
@@ -670,13 +703,8 @@ async function run() {
     }
   }
   report.logged = [...new Set(b.logs)].slice(0, 20);
-  save();
   await b.close();
-  for (const [name, most] of Object.entries(report.memory)) console.log(`The server ${name === "new" ? "" : `(${name}) `}used at most ${most} MB.`);
-  if (report.failed.length) {
-    console.log(`${report.failed.length} couldn't be timed.`);
-    process.exitCode = 1;
-  }
+  end();
 }
 
 run().then(() => process.exit(), (problem) => {

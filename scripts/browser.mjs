@@ -9,8 +9,9 @@ import { join } from "node:path";
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const root = new URL("..", import.meta.url).pathname;
 
-/** Ends a program with this script, also if the script stops on an error. */
-const endWithUs = (program) => process.on("exit", () => program.kill());
+/** Ends a program with this script, also if the script stops on an error. That comes first at
+ * the end and at once, or the program writes to a folder that is being deleted. */
+const endWithUs = (program) => process.prependListener("exit", () => program.kill("SIGKILL"));
 
 /** The first line a program writes that fits, or an error if it ends first. */
 function line(program, stream, pattern) {
@@ -30,8 +31,13 @@ function line(program, stream, pattern) {
 export async function demo(...options) {
   const program = join(root, "target/debug/examples/demo");
   if (!existsSync(program)) throw Error("Build the demo first: cargo build --example demo");
-  const server = spawn(program, ["--port", "0", ...options], { stdio: ["ignore", "pipe", "inherit"] });
+  // It works on a log in a folder for temporary files, and leaves it there when it is stopped.
+  const folder = mkdtempSync(join(tmpdir(), "michi-demo-"));
+  const clear = () => rmSync(folder, { recursive: true, force: true });
+  const server = spawn(program, ["--port", "0", ...options], { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, TMPDIR: folder } });
   endWithUs(server);
+  server.on("exit", clear);
+  process.on("exit", clear);
   const url = await line(server, "stdout", /http:\/\/\S+/);
   return { url: url.replace("127.0.0.1", "localhost"), stop: () => server.kill() };
 }
