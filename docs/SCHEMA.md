@@ -312,4 +312,4 @@ Achievements that were earned, once and for good. Which ones there are is in `sr
 | `noted_at` | When Michi found it |
 | `seen_at` | When a page first showed it, or the same as `noted_at` if it was no news |
 
-In `settings`, `achievements` is `no` while they are hidden, and `achievements_since` is the day Michi first looked. What was reached before that day is no news.
+In `settings`, `achievements` is `no` while they are hidden, and `achievements_since` is the day Michi first looked. What was reached before that day is no news. `achievements_looked_for` has the keys Michi knew when it last looked, so that one which comes with an update is no news either.

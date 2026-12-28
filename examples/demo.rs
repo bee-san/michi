@@ -397,6 +397,7 @@ fn fill(conn: &mut Connection, cards_alone: bool, years: u64) -> anyhow::Result<
     }
     // As if Michi had looked every day, so that what this week brought is new.
     db::set_setting(conn, achievements::SINCE, &day("2026-12-12").to_string())?;
+    db::set_setting(conn, achievements::LOOKED_FOR, &achievements::keys())?;
     note_run(conn, IngestSource::Anki, Ok("48,210 reviews on 460 days, the last one on 2026-12-18."))?;
     note_run(conn, IngestSource::Gsm, Ok("398 entries on 398 days, the last one on 2026-12-18."))?;
     note_run(

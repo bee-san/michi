@@ -201,23 +201,46 @@ What your whole history has brought so far, each with the day it was reached. Th
 | `first:` `visual_novels`, `reading`, `watching`, `games` | The first title of a kind |
 | `finished:` `visual_novels`, `reading`, `watching`, `games` | The first title of a kind that you marked as finished |
 | `title:` `100` | Hours in one title |
+| `japan:` `fuji` | 3,776 hours, one for each metre of Mount Fuji |
+| `japan:` `tower` | 634 days with a visual novel, one for each metre of Tokyo Skytree |
+| `japan:` `prefectures` | 47 titles with two hours or more, one for each prefecture |
+| `japan:` `kyoto` | 53 days in a row, one for each station of the Tōkaidō from Edo to Kyoto |
+| `japan:` `temples` | 88 days of listening, one for each temple of the Shikoku pilgrimage |
+| `japan:` `cranes` | 1,000 cards mined, as many as the cranes one folds for a wish |
+| `finished:` `seven` | Seven titles that you marked as finished, one for each of the Seven Lucky Gods |
+| `on:` `seasons` | Time in spring (March to May), summer, autumn and winter of one calendar year |
+| `on:` `cat_day` | Time on 22 February, Cat Day in Japan: 2/22 can be read “nyan nyan nyan” |
+| `on:` `star_festival` | Time on 7 July, Tanabata |
+| `on:` `noodle_day` | Secret. Time on 11 November, a noodle day in Japan because of its four ones |
+| `on:` `leap_day` | Secret. Time on 29 February |
 | `moment:` `long_day` | 8 hours in one day |
 | `moment:` `early` | A session of a minute or more that began between 4 and 6 in the morning, where you were |
 | `moment:` `five_kinds` | Five activities in one day, each for a minute or more |
 | `moment:` `back` | Secret. Time again after 30 days without any |
 | `moment:` `old_friend` | Secret. A title again after a year without it |
 | `moment:` `new_year` | Secret. Time on 1 January |
+| `moment:` `lunch` | A minute or more between 12:00 and 13:00, where you were, on five days from Monday to Sunday |
+| `moment:` `hooked` | Time with the same title on seven days in a row |
+| `finished:` `week` | A title that you marked as finished at most seven days after its first day |
+| `finished:` `year` | A title that you marked as finished 365 days or more after its first day |
+| `moment:` `one_more_line` | Secret. A minute or more of a visual novel or a book between 00:00 and 04:00, where you were |
+| `moment:` `hopping` | Secret. Four titles in one day, each for a minute or more |
+| `moment:` `exactly` | Secret. A day that ended with its daily goal, and less than a minute more |
+| `moment:` `same_digits` | Secret. Exactly 111, 222 or 333 cards in one day |
+| `moment:` `anniversary` | Secret. Time on the day of the year on which your log begins, in a later year |
 
 - **The numbers are those of Charts, Goals and the shelf**, so nothing here can disagree with them. “Netflix” is time and no title, as on the shelf.
 - **Once earned, it stays:** also if an entry is corrected or deleted, a card is set back to new, or a streak ends. Nothing says so. The day can only move to an earlier one, when older history is imported.
-- **A title marked as finished by a slip:** if that is changed within 24 hours, the achievement goes with the milestone. Another title that was finished before then has it.
+- **A title marked as finished by a slip:** if that is changed within 24 hours, the achievements it brought go with the milestone. Another title that was finished before then has it.
 - **The wrong time zone, changed back,** takes those with it that only it had made, as with milestones.
 - **A source with nothing in it** has no achievements at all, in place of a row of zeros: no words, no Anki, no games.
+- **A day of the calendar** is a day of Michi, so it ends at 04:00 too, by the clock where you were.
+- **An exact number** (a day on its goal, 111 cards) is looked at once the day has been over for a whole day. Until then a phone can still send more of it.
 - **A secret one** isn't named before it is earned. `secrets` says how many there are.
 - **A running timer** earns nothing until it is stopped, as with milestones.
-- **The next ones** are the three with the most of their way behind them, of what only ever grows: hours, characters, words, cards and days. Never a streak or a year.
+- **The next ones** are the three with the most of their way behind them, of what only ever grows: hours, characters, words, cards, titles and days. Never a streak or a year.
 
-**New.** `achievements_new` of `/today` has those no page has shown yet. When Michi looks for the first time, all it finds is there with its day, and none of it is new. After that, one is new if it was reached since then and at most 7 days ago. One that is a milestone too (30 days in a row, a finished title) is only announced as that. Michi looks when `/today` or `/achievements` is called.
+**New.** `achievements_new` of `/today` has those no page has shown yet. When Michi looks for the first time, all it finds is there with its day, and none of it is new. The same goes for achievements that come with an update. After that, one is new if it was reached since then and at most 7 days ago. One that is a milestone too (30 days in a row, a finished title) is only announced as that. Michi looks when `/today` or `/achievements` is called.
 
 **Hidden** (Settings, or `achievements` in [`PATCH /settings`](API.md#patch-settings)): no page, note, bot or call has any. What was earned stays. What was reached in the meantime is there afterwards, and isn't new.
 

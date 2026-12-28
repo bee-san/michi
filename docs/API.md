@@ -3682,9 +3682,35 @@ curl "$MICHI/api/v1/achievements"
 ```json 200
 {
   "on": true,
-  "earned": 2,
-  "secrets": 3,
+  "earned": 3,
+  "secrets": 10,
   "latest": [
+    {
+      "key": "moment:hooked",
+      "name": "Can’t put it down",
+      "badge": "magnet",
+      "label": "",
+      "step": 1,
+      "what": "The same title seven days in a row",
+      "day": "2026-12-13",
+      "new": false,
+      "title": "Summer Pockets",
+      "title_id": "f53357df1e8e4d48",
+      "cover": {
+        "small": "/api/v1/titles/f53357df1e8e4d48/cover?size=small&v=b7220911ce70",
+        "medium": "/api/v1/titles/f53357df1e8e4d48/cover?size=medium&v=b7220911ce70",
+        "large": "/api/v1/titles/f53357df1e8e4d48/cover?size=large&v=b7220911ce70",
+        "width": 420,
+        "height": 600,
+        "own": false,
+        "source": {
+          "id": "jiten",
+          "name": "Jiten",
+          "url": "https://jiten.moe/decks/media/78/detail",
+          "licence": null
+        }
+      }
+    },
     {
       "key": "first:watching",
       "name": "First show",
@@ -3694,7 +3720,7 @@ curl "$MICHI/api/v1/achievements"
       "day": "2026-12-07",
       "new": false,
       "title": "Yuru Camp 3",
-      "title_id": "c06c228ea7d993de",
+      "title_id": "aeef7071597bc179",
       "cover": null
     },
     {
@@ -3706,11 +3732,11 @@ curl "$MICHI/api/v1/achievements"
       "day": "2026-12-07",
       "new": false,
       "title": "Summer Pockets",
-      "title_id": "54944d9a67157104",
+      "title_id": "f53357df1e8e4d48",
       "cover": {
-        "small": "/api/v1/titles/54944d9a67157104/cover?size=small&v=b7220911ce70",
-        "medium": "/api/v1/titles/54944d9a67157104/cover?size=medium&v=b7220911ce70",
-        "large": "/api/v1/titles/54944d9a67157104/cover?size=large&v=b7220911ce70",
+        "small": "/api/v1/titles/f53357df1e8e4d48/cover?size=small&v=b7220911ce70",
+        "medium": "/api/v1/titles/f53357df1e8e4d48/cover?size=medium&v=b7220911ce70",
+        "large": "/api/v1/titles/f53357df1e8e4d48/cover?size=large&v=b7220911ce70",
         "width": 420,
         "height": 600,
         "own": false,
@@ -4129,11 +4155,11 @@ curl "$MICHI/api/v1/achievements"
           "day": "2026-12-07",
           "new": false,
           "title": "Summer Pockets",
-          "title_id": "54944d9a67157104",
+          "title_id": "f53357df1e8e4d48",
           "cover": {
-            "small": "/api/v1/titles/54944d9a67157104/cover?size=small&v=b7220911ce70",
-            "medium": "/api/v1/titles/54944d9a67157104/cover?size=medium&v=b7220911ce70",
-            "large": "/api/v1/titles/54944d9a67157104/cover?size=large&v=b7220911ce70",
+            "small": "/api/v1/titles/f53357df1e8e4d48/cover?size=small&v=b7220911ce70",
+            "medium": "/api/v1/titles/f53357df1e8e4d48/cover?size=medium&v=b7220911ce70",
+            "large": "/api/v1/titles/f53357df1e8e4d48/cover?size=large&v=b7220911ce70",
             "width": 420,
             "height": 600,
             "own": false,
@@ -4154,7 +4180,7 @@ curl "$MICHI/api/v1/achievements"
           "day": "2026-12-07",
           "new": false,
           "title": "Yuru Camp 3",
-          "title_id": "c06c228ea7d993de",
+          "title_id": "aeef7071597bc179",
           "cover": null
         },
         {
@@ -4166,6 +4192,111 @@ curl "$MICHI/api/v1/achievements"
           "done": 19,
           "target": 100,
           "text": "19 of 100 hours"
+        }
+      ]
+    },
+    {
+      "key": "japan",
+      "name": "Japan by Numbers",
+      "achievements": [
+        {
+          "key": "japan:fuji",
+          "name": "To the top of Fuji",
+          "badge": "fuji",
+          "label": "",
+          "step": 1,
+          "what": "3,776 hours of Japanese, one for each metre of the mountain",
+          "done": 25,
+          "target": 3776,
+          "text": "25 of 3,776 hours"
+        },
+        {
+          "key": "japan:tower",
+          "name": "Up the tallest tower",
+          "badge": "tower",
+          "label": "",
+          "step": 1,
+          "what": "634 days with a visual novel, one for each metre of the tallest tower in Japan",
+          "done": 12,
+          "target": 634,
+          "text": "12 of 634 days"
+        },
+        {
+          "key": "japan:prefectures",
+          "name": "All 47 prefectures",
+          "badge": "map",
+          "label": "",
+          "step": 1,
+          "what": "47 titles with two hours or more, one for each prefecture",
+          "done": 2,
+          "target": 47,
+          "text": "2 of 47 titles"
+        },
+        {
+          "key": "japan:kyoto",
+          "name": "The road to Kyoto",
+          "badge": "bridge",
+          "label": "",
+          "step": 1,
+          "what": "53 days in a row, one for each stop on the old road from Edo",
+          "done": 12,
+          "target": 53,
+          "text": "12 of 53 days"
+        },
+        {
+          "key": "japan:cranes",
+          "name": "A thousand cranes",
+          "badge": "crane",
+          "label": "",
+          "step": 1,
+          "what": "1,000 cards made from what you read and watched",
+          "done": 36,
+          "target": 1000,
+          "text": "36 of 1,000 cards"
+        },
+        {
+          "key": "finished:seven",
+          "name": "The seven lucky gods",
+          "badge": "ship",
+          "label": "",
+          "step": 1,
+          "what": "Seven titles finished, one for each god on the treasure ship",
+          "done": 0,
+          "target": 7,
+          "text": "0 of 7 titles"
+        }
+      ]
+    },
+    {
+      "key": "year",
+      "name": "Through the Year",
+      "achievements": [
+        {
+          "key": "on:seasons",
+          "name": "Four seasons",
+          "badge": "leaf",
+          "label": "",
+          "step": 1,
+          "what": "Japanese in spring, summer, autumn, and winter of one year",
+          "done": 1,
+          "target": 4,
+          "text": "1 of 4 seasons this year"
+        },
+        {
+          "key": "on:cat_day",
+          "name": "Cat Day",
+          "badge": "cat",
+          "label": "",
+          "step": 1,
+          "what": "Japanese on 22 February, when 2/22 sounds like nyan nyan nyan"
+        },
+        {
+          "key": "on:star_festival",
+          "name": "Star festival",
+          "badge": "stars",
+          "label": "",
+          "step": 1,
+          "what": "Japanese on 7 July, when two stars meet across the Milky Way"
         }
       ]
     },
@@ -4202,6 +4333,59 @@ curl "$MICHI/api/v1/achievements"
           "done": 3,
           "target": 5,
           "text": "3 of 5 activities"
+        },
+        {
+          "key": "moment:lunch",
+          "name": "Lunch break",
+          "badge": "lunch",
+          "label": "",
+          "step": 1,
+          "what": "Japanese between 12 and 1 at midday on five days of one week",
+          "done": 0,
+          "target": 5,
+          "text": "0 of 5 days"
+        },
+        {
+          "key": "moment:hooked",
+          "name": "Can’t put it down",
+          "badge": "magnet",
+          "label": "",
+          "step": 1,
+          "what": "The same title seven days in a row",
+          "day": "2026-12-13",
+          "new": false,
+          "title": "Summer Pockets",
+          "title_id": "f53357df1e8e4d48",
+          "cover": {
+            "small": "/api/v1/titles/f53357df1e8e4d48/cover?size=small&v=b7220911ce70",
+            "medium": "/api/v1/titles/f53357df1e8e4d48/cover?size=medium&v=b7220911ce70",
+            "large": "/api/v1/titles/f53357df1e8e4d48/cover?size=large&v=b7220911ce70",
+            "width": 420,
+            "height": 600,
+            "own": false,
+            "source": {
+              "id": "jiten",
+              "name": "Jiten",
+              "url": "https://jiten.moe/decks/media/78/detail",
+              "licence": null
+            }
+          }
+        },
+        {
+          "key": "finished:week",
+          "name": "Cover to cover",
+          "badge": "covers",
+          "label": "",
+          "step": 1,
+          "what": "A title begun and finished within a week"
+        },
+        {
+          "key": "finished:year",
+          "name": "Good things take time",
+          "badge": "snail",
+          "label": "",
+          "step": 1,
+          "what": "A title finished a year or more after you began it"
         }
       ]
     }

@@ -11,7 +11,7 @@ use chrono::{Datelike, NaiveDate};
 use crate::days::week_start;
 use crate::model::Entry;
 use crate::spans::period;
-use crate::totals::Log;
+use crate::totals::{Log, own_offset};
 
 /// So many days with time make a habit.
 const FEWEST_DAYS: usize = 14;
@@ -100,7 +100,9 @@ pub fn when(log: &Log, from: NaiveDate, to: NaiveDate) -> Option<When> {
     for part in log.parts().filter(|part| (from..=to).contains(&part.day)) {
         with_time.insert(part.day);
         let weekday = part.day.weekday().num_days_from_monday() as usize;
-        for (hour, share) in log.calendar.clock_hours(part.from, part.to, part.offset_min) {
+        for (hour, share) in
+            log.calendar.clock_hours(part.from, part.to, own_offset(&log.calendar, part.entry))
+        {
             let cell = &mut cells[((hour + 24 - first) % 24) as usize][weekday];
             cell.0 += part.seconds * share;
             cell.1.insert(part.day);

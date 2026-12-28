@@ -198,10 +198,10 @@ A month, a year, everything or any days as at most nine cards, each with one fac
 
 1. **The Latest,** four of them.
 2. **Coming Up:** the three with the most of their way behind them. Never a streak, so nothing here can be lost.
-3. **All of them by kind.** Those you have, and the next step of each kind with a bar and its number. The steps after it are folded away under “4 More to Earn”.
+3. **All of them by kind.** Those you have, and the next step of each kind with a bar and its number. The steps after it are folded away under “4 More to Earn”. One with a name of its own is no step of anything, so it is always there: a place to go, or a day to look forward to.
 
 - **A badge is a stamp,** as in the stamp book of a railway line: printed in full once it is earned, and before that an empty place with a dashed edge. So it needs no colour to be told apart, and an earned one has a tick and its day next to it. The colour is that of your time.
-- **The edge says the kind:** round for time in all and days, square for activities and cards, eight corners for reading and titles, a flower for moments. The drawings are Michi's own, on the grid of its icons (`DRAWINGS` in `badges.js`).
+- **The edge says the kind:** round for time in all, for days and for the calendar, square for activities and cards, eight corners for reading and titles, six for Japan by Numbers, a flower for moments. The drawings are Michi's own, on the grid of its icons (`DRAWINGS` in `badges.js`).
 - **The label is only on a badge of 96 px or more,** where it can be read. On the note on Today the drawing has the whole field.
 - **A higher step of one kind has a richer edge** (`step`): one line, then two, then a row of beads, then beads and a line.
 - **A title that earned one** stands below it with its cover, and leads to its page.
