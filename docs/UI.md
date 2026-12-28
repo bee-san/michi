@@ -375,6 +375,22 @@ It opens every page at 1440 × 900, 768 × 1024, 390 × 844 and 360 × 780, ligh
 
 `--live https://michi.example.com` looks at the pages of a site that is running in the same way and stops there. The browser then lets only reading requests out, so nothing can be changed.
 
+## Time them
+
+```console
+$ node scripts/bench.mjs
+```
+
+It builds the demo and times every page, button, call and tool: on a computer next to the server, 60 ms away with 10 Mbit/s, and as a phone with a processor four times slower. That takes hours, so choose with `--only charts`, `--at pc` or `--part api,tools`. `--log copy.db` works on a copy of a real database. The result is in `target/bench.json`.
+
+A new page, button, call or tool needs a line in `scripts/bench-list.mjs`: how it is timed, or why it isn't. Without one the script ends with an error, and `--list` shows it right away.
+
+To see what a change does, time the old and the new build in turn. Two runs from different hours can't be compared:
+
+```console
+$ node scripts/bench.mjs --program new/demo --against old/demo --only goals
+```
+
 ## KDE HIG checklist
 
 “Script” means that `ui-check.mjs` fails if it isn't so. “Read” means that somebody looked at the pictures and the text.
