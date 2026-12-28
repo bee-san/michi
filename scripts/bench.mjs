@@ -112,8 +112,9 @@ function compare(a, b) {
       const [was, is] = [one, other].map((each) => each.runs.map((run) => run[key]).filter((n) => n !== null));
       if (!was.length || !is.length) continue;
       const [before, after] = [middle(was), middle(is)];
-      const noise = Math.max(spread(was), spread(is));
-      rows.push({ id: [idOf(one), name].filter(Boolean).join(" | "), before, after, noise, says: Math.abs(after - before) <= Math.max(noise, 2) ? "" : after < before ? "faster" : "slower" });
+      // The same build twice, in turn, was rarely more than 8% apart, and its longest tasks 25%.
+      const noise = Math.max(spread(was), spread(is), 2, before * (key === "longest" ? 0.25 : 0.08));
+      rows.push({ id: [idOf(one), name].filter(Boolean).join(" | "), before, after, noise, says: Math.abs(after - before) <= noise ? "" : after < before ? "faster" : "slower" });
     }
   }
   if (!rows.length) throw Error("These two have nothing in common");
