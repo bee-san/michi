@@ -207,6 +207,8 @@ let drawnAt = 0;
 /** The note says that the server doesn't answer. */
 let silent = false;
 
+const gap = () => window.scheduler?.yield?.() ?? new Promise((go) => setTimeout(go));
+
 /** Reads what the open page needs and draws it. `quiet` leaves the old page up
  * until then, and also if it fails. `timed` is one they didn't ask for: it takes
  * no other note away. Never throws. */
@@ -259,6 +261,9 @@ async function show({ quiet = false, timed = false } = {}) {
     const drawn = await page.view(context);
     if (mine !== turn) return;
     if (!quiet) clearTimeout(slow);
+    // Making a page and laying it out are two pieces of work, with a gap for a press.
+    await gap();
+    if (mine !== turn) return;
     await carry(() => {
       loaded();
       draw(Array.isArray(drawn) ? { nodes: drawn } : drawn);
