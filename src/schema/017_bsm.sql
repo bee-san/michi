@@ -1,4 +1,4 @@
--- Migration 17: Blood Sentence Miner is a source too. docs/SCHEMA.md explains
+-- Migration 17: LearnFromGames Desktop is a source too. docs/SCHEMA.md explains
 -- the tables.
 --
 -- SQLite can't change a CHECK, so the entries table is made again with one

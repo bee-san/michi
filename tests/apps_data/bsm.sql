@@ -1,4 +1,4 @@
--- bsm.db, as Blood Sentence Miner makes it. Only the tables Michi reads.
+-- bsm.db, as LearnFromGames Desktop makes it. Only the tables Michi reads.
 CREATE TABLE `game_lines` (`id` TEXT NOT NULL, `timestamp` REAL NOT NULL, `line_text` TEXT, `chars` INTEGER,
     `game_id` TEXT NOT NULL, `game_name` TEXT NOT NULL, `note_ids` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`id`));
 CREATE TABLE `games` (`id` TEXT NOT NULL, `title_original` TEXT NOT NULL, PRIMARY KEY(`id`));

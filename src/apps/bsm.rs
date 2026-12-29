@@ -1,4 +1,4 @@
-//! Blood Sentence Miner: one row for each line of a visual novel or game, and
+//! LearnFromGames Desktop: one row for each line of a visual novel or game, and
 //! one for each card. Its lines are read the way LearnFromGames' are
 //! (`src/apps/lfg.rs`), since it has no statistics of its own.
 
@@ -20,7 +20,7 @@ use crate::model::{IngestSource, Source};
 use crate::words::Reading;
 
 const APP: App = App {
-    name: "Blood Sentence Miner",
+    name: "LearnFromGames Desktop",
     file: "bsm.db",
     tables: &[
         Table {

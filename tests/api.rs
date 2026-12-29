@@ -1054,7 +1054,7 @@ async fn a_run_that_fails_leaves_a_note_and_nothing_else() {
 }
 
 #[tokio::test]
-async fn blood_sentence_miner_rows_add_a_session_and_its_cards() {
+async fn learnfromgames_desktop_rows_add_a_session_and_its_cards() {
     let site = Site::new();
     let rows = json!([
         { "id": "b1", "timestamp": 1797609600, "line_text": "夏の海は、とても青いね。", "game_id": "q", "game_name": "Quest" },
