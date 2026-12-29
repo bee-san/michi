@@ -515,7 +515,7 @@ fn source_of(file: &Path) -> Result<IngestSource> {
     } else {
         Err(Error::field(
             "file",
-            "This file has no lines of text in it. Send gsm.db from GameSentenceMiner, lfg.db from LearnFromGames, or bsm.db from Blood Sentence Miner.",
+            "This file has no lines of text in it. Send gsm.db from GameSentenceMiner, lfg.db from LearnFromGames, or bsm.db from LearnFromGames Desktop.",
         ))
     }
 }

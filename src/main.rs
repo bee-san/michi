@@ -70,7 +70,7 @@ enum Command {
         /// Its SQLite file. If there is one that ends in -wal next to it, that is read too
         file: PathBuf,
     },
-    /// Count the words in a file of GameSentenceMiner, LearnFromGames or Blood Sentence Miner, and leave the log as it is
+    /// Count the words in a file of GameSentenceMiner, LearnFromGames or LearnFromGames Desktop, and leave the log as it is
     Words {
         /// gsm.db, lfg.db or bsm.db
         file: PathBuf,

@@ -62,7 +62,7 @@ words! {
         Telly = "telly",
         /// LearnFromGames.
         Lfg = "lfg",
-        /// Blood Sentence Miner.
+        /// LearnFromGames Desktop. The ID is from its first name, and stays because the log has it.
         Bsm = "bsm",
         /// Gromit Reader.
         Gromit = "gromit",

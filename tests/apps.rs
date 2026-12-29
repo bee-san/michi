@@ -291,7 +291,7 @@ async fn learnfromgames_gives_reading_time_and_cards() {
 }
 
 #[tokio::test]
-async fn blood_sentence_miner_gives_reading_time_and_cards() {
+async fn learnfromgames_desktop_gives_reading_time_and_cards() {
     let site = Site::new();
     assert_eq!(site.file("bsm", &Data::new(BSM)).await, (2, 0, 0));
     assert_entries(

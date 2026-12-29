@@ -151,7 +151,7 @@ export const SOURCES = {
   gromit: "from Gromit Reader",
   telly: "from Telly",
   lfg: "from LearnFromGames",
-  bsm: "from Blood Sentence Miner",
+  bsm: "from LearnFromGames Desktop",
   anki: "from Anki",
   auto: "from Tidepool",
   toggl: "from Toggl",
