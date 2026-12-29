@@ -10,6 +10,8 @@
 //     node scripts/bench.mjs --list               what is timed and what isn't, without timing
 //     node scripts/bench.mjs --compare a.json b.json        two results next to each other
 //     node scripts/bench.mjs --compare a.json               the two builds of one result
+//     node scripts/bench.mjs --check              times nothing: presses everything that saves twice, and
+//                                                 once while the server is away, by mouse, finger and keys
 //
 // Two results that were made an hour apart can differ by a quarter with the same build, if
 // the computer does other work as well. So a change is only judged by two builds in turn.
@@ -46,7 +48,7 @@ const { values: options, positionals } = parseArgs({
   options: {
     log: { type: "string", default: "demo" }, at: { type: "string", default: "pc,far,phone" }, runs: { type: "string", default: "7" },
     only: { type: "string" }, part: { type: "string", default: "api,tools,pages,presses" }, out: { type: "string", default: "target/bench.json" },
-    program: { type: "string" }, against: { type: "string" }, list: { type: "boolean" }, compare: { type: "boolean" },
+    program: { type: "string" }, against: { type: "string" }, list: { type: "boolean" }, check: { type: "boolean" }, compare: { type: "boolean" },
   },
 });
 
@@ -376,17 +378,30 @@ async function chromium(sites) {
     for (const type of ["keyDown", "keyUp"]) await b.cdp("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: KEYS[name] });
   };
 
-  /** Gets ready for a step: `[what to do, the event that it begins with]`. */
-  async function ready(step) {
+  /** Gets ready for a step: `[what to do, the event that it begins with]`. `by` is what a
+   * click is made with: the mouse, a finger or the keys. */
+  async function ready(step, by = "mouse") {
     if (typeof step === "string") step = { click: step };
     if (step.click) {
       await find(step.click, { named: step.named, nth: step.last ? -1 : 0 });
       await calm();
+      if (by === "keys") {
+        await b.js("(window.bench.aim.control ?? window.bench.aim).focus()");
+        const [name, code, text] = (await b.js("window.bench.aim.localName")) === "label" ? [" ", 32, " "] : ["Enter", 13, "\r"];
+        return [async () => {
+          await b.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: name, code: name === " " ? "Space" : name, windowsVirtualKeyCode: code, text });
+          await b.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: name, code: name === " " ? "Space" : name, windowsVirtualKeyCode: code });
+        }, "keydown"];
+      }
       const box = await boxOf();
       // A row that is wider than the window is pressed where it can be seen.
       const [x, y] = [Math.min(Math.max(box.x + box.width / 2, 2), place.width - 2), box.y + box.height / 2];
       // A page asks for the next one when the mouse rests on a link. Here it comes and
       // presses at once, like a finger: nothing may begin before the connection is slow.
+      if (by === "finger") return [async () => {
+        await b.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        await b.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      }, "click"];
       if (!(await b.js("Boolean(window.bench.aim.closest('a[href]'))"))) await b.mouse("mouseMoved", x, y);
       return [async () => {
         await b.mouse("mousePressed", x, y, 1);
@@ -529,7 +544,8 @@ async function onePage(b, site, page, place, log, keep) {
   for (const [way, run] of round) keep(site, { ...one, way }, run);
 }
 
-async function onePress(b, site, item, place, log, given) {
+/** Opens the page of a press, and gets ready for it. */
+async function before(b, site, item, place, log, given, by) {
   const press = item.press[place] !== undefined ? item.press[place] : item.press.pc ?? item.press;
   await b.slow(false);
   if (item.fresh) await site.again();
@@ -539,8 +555,14 @@ async function onePress(b, site, item, place, log, given) {
     await b.take(step);
     await b.calm();
   }
-  const [act, on] = await b.ready(press.file ? { ...press, path: given[press.file] } : press);
+  const again = () => b.ready(press.file ? { ...press, path: given[press.file] } : press, by);
+  const [act, on] = await again();
   await b.calm();
+  return { act, on, again };
+}
+
+async function onePress(b, site, item, place, log, given) {
+  const { act, on } = await before(b, site, item, place, log, given);
   await b.arm({ on, done: item.done, leads: item.leads, changes: item.changes });
   await b.slow(true);
   await act();
@@ -549,6 +571,89 @@ async function onePress(b, site, item, place, log, given) {
   } finally {
     await b.slow(false);
   }
+}
+
+/* ---------- Pressed twice, and without a server ---------- */
+
+/** What a page says, and how all that can be set on it is set. */
+const STATE = `(() => {
+  const set = (one) => [one.id, one.type === "checkbox" || one.type === "radio" ? one.checked : one.type === "file" ? "" : one.value];
+  return JSON.stringify([document.querySelector("#main").innerText, [...document.querySelectorAll("#main input, #main select")].map(set), [...document.querySelectorAll("dialog input, dialog select")].map(set)]);
+})()`;
+/** From now on the page's changes take a moment, or don't arrive. What it reads does. */
+const between = (how) => `(() => {
+  const ask = window.bench.ask ??= window.fetch;
+  window.bench.sent = [];
+  window.bench.busy = 0;
+  window.fetch = async (path, options = {}) => {
+    if (!options.method || options.method === "GET" || /\\/(seen|search|suggestions)$/.test(path)) return ask(path, options);
+    window.bench.sent.push(options.method + " " + path);
+    window.bench.busy++;
+    try {
+      await new Promise((done) => setTimeout(done, 300));
+      if (${how === "away"}) throw new TypeError("no connection");
+      return await ask(path, options);
+    } finally {
+      window.bench.busy--;
+    }
+  };
+})()`;
+const SAID = "[...document.querySelectorAll('#dialog-error, #note .note')].map((one) => one.textContent).join(' ')";
+
+/** Problems with one thing that saves. */
+async function onCheck(b, site, item, place, log, given, by) {
+  const problems = [];
+  const check = (good, what) => good || problems.push(what);
+  const press = item.press[place] ?? item.press.pc ?? item.press;
+  // Each press on a switch or a list is another choice.
+  const chooses = press.next || press.click?.startsWith("label") || String(press).startsWith("label");
+
+  let { act, on, again } = await before(b, site, item, place, log, given, by);
+  if (!press.file) {
+    await b.js(between("slow"));
+    await b.arm({ on, done: item.done, leads: item.leads, changes: chooses ? undefined : item.changes });
+    await act();
+    await act();
+    if (chooses) await until(() => b.js("window.bench.sent.length > 1"), "the second choice").catch(() => {});
+    await until(() => b.js("!window.bench.busy"), "the answer");
+    await b.result();
+    const sent = await b.js("window.bench.sent");
+    if (chooses) {
+      check(sent.length === 2, `sent ${sent.length} choices of 2`);
+      const now = await b.js(STATE);
+      await b.open(site, item.at(log));
+      for (const step of item.before ?? []) await b.take(step);
+      await b.calm();
+      check(now === (await b.js(STATE)), "shows another choice than the last one that was saved");
+    } else check(sent.length === 1, `sent ${sent.length ? sent.join(", ") : "nothing"}`);
+    check(!(await b.js("document.querySelectorAll('[aria-busy]').length")), "is still at work");
+    ({ act, again } = await before(b, site, item, place, log, given, by));
+  }
+
+  const was = await b.js(STATE);
+  await b.js(between("away"));
+  await act();
+  await until(() => b.js(`${SAID}.includes("Michi isn’t answering")`), "a word that it wasn't saved").catch(({ message }) => problems.push(message));
+  await b.calm();
+  const [main, set, asked] = JSON.parse(was);
+  const [mainNow, setNow, askedNow] = JSON.parse(await b.js(STATE));
+  // A timer goes on.
+  check(item.name.includes("Stop Timer") || main === mainNow, "the page changed, though nothing was saved");
+  check(JSON.stringify(set) === JSON.stringify(setNow), `a control shows what wasn't saved: ${JSON.stringify(setNow.filter((one, i) => String(one) !== String(set[i])))}`);
+  if (askedNow.length) check(JSON.stringify(asked) === JSON.stringify(askedNow), "the dialog lost what was typed");
+  check(!(await b.js("document.querySelectorAll('[aria-busy]').length")), "is still at work after it failed");
+  // Then it works, unless the button went with its dialog.
+  await b.js("window.fetch = window.bench.ask");
+  if (asked.length && !askedNow.length) return problems;
+  try {
+    const [once, on] = await again();
+    await b.arm({ on, done: item.done, leads: item.leads, changes: item.changes });
+    await once();
+    await b.result();
+  } catch (problem) {
+    problems.push(`doesn't work after it failed: ${problem.message.split("\n")[0]}`);
+  }
+  return problems;
 }
 
 /* ---------- All of it ---------- */
@@ -636,11 +741,11 @@ async function run() {
     save();
   };
 
-  if (parts.includes("api")) {
+  if (parts.includes("api") && !options.check) {
     await api(sites, known, given, runs, keep);
     say(0);
   }
-  if (parts.includes("tools")) {
+  if (parts.includes("tools") && !options.check) {
     const from = report.results.length;
     await allTools(sites, known, runs, keep);
     say(from);
@@ -669,6 +774,28 @@ async function run() {
     }
     say(from);
   };
+
+  if (options.check) {
+    let checked = 0, wrong = 0;
+    for (const place of places) for (const by of place === "phone" ? ["finger"] : ["mouse", "keys"]) {
+      await b.look(place);
+      for (const item of PRESSES.filter((item) => item.name.startsWith("Save: ") && wanted(item.name) && !item.empty && !(item.only === "wide" && place === "phone"))) {
+        // A file and a list are chosen in the same way with each of them.
+        if (by === "keys" && (item.press.file || item.press.next)) continue;
+        // This one opens a dialog.
+        if (item.done === "document.querySelector('dialog[open]')") continue;
+        const problems = await onCheck(b, sites[0], item, place, known, given, by).catch((problem) => (problem instanceof Missing && item.may ? null : [problem.message.split("\n")[0]]));
+        if (!problems) continue;
+        checked++;
+        if (problems.length) wrong++;
+        console.log(`${place}, ${by} | ${item.name}: ${problems.length ? `FAIL, ${problems.join("; ")}` : "fine"}`);
+      }
+    }
+    await b.close();
+    console.log(`${checked} checked, ${wrong} with problems.`);
+    process.exitCode = wrong ? 1 : 0;
+    return;
+  }
 
   for (const place of places) {
     await b.look(place);
@@ -710,7 +837,7 @@ async function run() {
   end();
 }
 
-run().then(() => process.exit(), (problem) => {
+run().then(() => process.exit(process.exitCode), (problem) => {
   console.error(problem);
   process.exit(1);
 });
