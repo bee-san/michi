@@ -385,7 +385,9 @@ async function chromium(sites) {
       const box = await boxOf();
       // A row that is wider than the window is pressed where it can be seen.
       const [x, y] = [Math.min(Math.max(box.x + box.width / 2, 2), place.width - 2), box.y + box.height / 2];
-      await b.mouse("mouseMoved", x, y);
+      // A page asks for the next one when the mouse rests on a link. Here it comes and
+      // presses at once, like a finger: nothing may begin before the connection is slow.
+      if (!(await b.js("Boolean(window.bench.aim.closest('a[href]'))"))) await b.mouse("mouseMoved", x, y);
       return [async () => {
         await b.mouse("mousePressed", x, y, 1);
         await b.mouse("mouseReleased", x, y);

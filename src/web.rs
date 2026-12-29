@@ -169,6 +169,10 @@ fn made_page(paths: &[&str]) -> String {
         let own = if *path == "/" { "today" } else { path.trim_start_matches('/') };
         scripts_of(&format!("{own}.js"), &mut scripts);
     }
+    // What letters.js fetches as soon as there is a page.
+    if paths != ["/nothing"] {
+        scripts.push("signs.js");
+    }
     let place = format!("/assets/v/{}/", *VERSION);
     let early: String =
         scripts.iter().map(|name| format!("<link rel=\"modulepreload\" href=\"{place}{name}\">\n")).collect();

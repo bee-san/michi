@@ -3,6 +3,7 @@
 
 import { about, ahead, cameAt, remember } from "./asks.js";
 import { Problem, button, get, h, icon, iconButton, later, now, store } from "./kit.js";
+import { alphabet } from "./letters.js";
 import { forgetNews, inJapanese, note } from "./parts.js";
 import { addTime, startTimer, stopTimer } from "./dialogs.js";
 import { emptyWall } from "./wall.js";
@@ -236,7 +237,7 @@ async function show({ quiet = false, timed = false } = {}) {
   const slow = quiet || setTimeout(waiting, 400);
   ahead(location.href);
   try {
-    const [answer, { activities }, page] = await Promise.all([get("/today"), get("/activities"), later(entry.script)]);
+    const [answer, { activities }, page] = await Promise.all([get("/today"), get("/activities"), later(entry.script), alphabet()]);
     if (mine !== turn) return;
     Object.assign(store, { today: answer, activities, readAt: cameAt(answer) });
     remember(answer);

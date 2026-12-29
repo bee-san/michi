@@ -87,7 +87,7 @@ async fn a_page_names_its_own_scripts_and_a_browser_keeps_them() {
             .skip(1)
             .map(|rest| rest.split('"').next().unwrap())
             .collect();
-        for name in ["app.js", "kit.js", own] {
+        for name in ["app.js", "kit.js", "signs.js", own] {
             assert_eq!(
                 early.iter().filter(|link| link.ends_with(&format!("/{name}"))).count(),
                 1,
