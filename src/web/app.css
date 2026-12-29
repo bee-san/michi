@@ -581,7 +581,8 @@ main:has(> .amount) .chart-head .ways { width: auto; }
 .k2 { background: var(--s1); color: var(--ink); } .k1 { box-shadow: inset 0 0 0 1.5px var(--none); color: var(--ink); } .k0 { color: var(--quiet); }
 i.k0 { width: 8px !important; height: 2px !important; background: var(--none); }
 .wall-of { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; margin: 6px 0 18px; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
-.wall-of .kan { height: 38px; font-size: 1.375rem; line-height: 1; }
+/* A line as high as its box, as two thousand grids of one sign each take long to lay out. */
+.wall-of .kan { display: block; height: 38px; font-size: 1.375rem; line-height: 38px; text-align: center; }
 /* The ring is around the group, and a line around the one the keys are on. */
 .wall-of:focus-visible [aria-selected="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
 @media (hover: hover) { .wall-of .kan:hover { outline: 2px solid var(--ink); outline-offset: 1px; } }
@@ -801,7 +802,7 @@ textarea { display: block; padding-block: 10px; line-height: 1.5; resize: vertic
   .huge.line { height: auto; margin-bottom: 8px; font-size: min(4.5rem, 19vw); }
   .chart-head .ways { width: 100%; justify-content: space-between; }
   .wall-of { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 2px; }
-  .wall-of .kan { height: 44px; }
+  .wall-of .kan { height: 44px; line-height: 44px; }
   .word-field { grid-template-columns: minmax(0, 1fr); }
   /* “1,063 h 54 min” takes two lines, so that a name keeps one. */
   .share { gap: 10px; }
