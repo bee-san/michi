@@ -12,12 +12,18 @@ All pages are in one style: panels on a grey ground, and blue for your time. **T
 - Plain HTML, CSS and JavaScript, built into the program as they are. No framework, no build step, nothing from other servers.
 - The page may run only its own files (`Content-Security-Policy` in `src/web.rs`). Text from other apps is always set as text, never as HTML.
 - The address has the day, the range and the zoom, so a view can be reloaded or bookmarked: `/history?day=2026-12-09`, `/shelf?sort=time`, `/charts?range=year`.
+- What a page asks for stands in `asks.js`, not in the page. That script is the first to run, so the calls are on their way while the rest loads, all at the same time. It also makes them when a mouse rests on a link or a finger touches the menu. An answer is used once, within five seconds, and any change throws away what was asked for before it.
+- Read all sizes before you change anything: a size that is read after a change makes the browser lay out the whole page there and then.
+- Japanese that isn't bold goes in with `plain()`, as the font has only a bold weight for it.
 - Today reads its numbers again every minute, and every page when it is opened again after a minute away. Not while a dialog is open. A part that is still the same stays on the page, and with it the focus, a selection, and where a screen reader is reading. So give everything that can have the focus an `id`.
 
 | File | What |
 |---|---|
 | `app.js` | The frame: page links, timer, drawing a page, errors |
 | `kit.js` | Elements, API calls, and how numbers, lengths and days are written |
+| `asks.js` | Which calls each page needs, and making them ahead of the page |
+| `days.js` | Counting with days |
+| `letters.js`, `signs.js` | Telling the browser which files of the font a text needs. `signs.js` is made by `scripts/fonts.py` |
 | `parts.js` | What several pages show: entries, bars, new milestones and achievements, notes |
 | `achievements.js`, `badges.js` | The page of achievements, and drawing their badges |
 | `dialogs.js` | Every form, and its checks |

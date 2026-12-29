@@ -1,12 +1,13 @@
 // Today, all at a glance: the title they are on with its cover, the day, the week
 // next to the one before, the cards, and every day of the last months.
 
+import { asks, untilOf } from "./asks.js";
 import { addDays, button, clock, dayLong, get, h, icon, length, memory, minutes, num, partsOf, store, weekday } from "./kit.js";
 import { atGoal, bar, dayBar, done, entryList, mid, newAchievements, newMilestones } from "./parts.js";
 import { addGoal } from "./dialogs.js";
 import { titleNow, titleOn } from "./now.js";
 import { partsOfToday } from "./plans.js";
-import { regular, year, yearDays } from "./year.js";
+import { regular, year } from "./year.js";
 
 /** Whether the goal has just been reached. Each browser says it once a day. */
 function justReached({ day, goal }) {
@@ -112,13 +113,10 @@ let latest;
 
 export async function view({ params, go, reload, draw }) {
   const { today } = store;
-  const asked = params.get("until");
-  const until = /^\d{4}-\d\d-\d\d$/.test(asked) && asked < today.day ? asked : today.day;
-  const [from, to] = yearDays(until);
-  const days = async (from, to) => (await get(`/stats/series?by=day&from=${from}&to=${to}`)).rows;
-  const now = until === today.day;
-  const [{ goals }, rows, lately] = await Promise.all([get("/goals"), days(from, to), now ? null : days(addDays(today.week.from, -7), today.day)]);
-  const recent = lately ?? rows;
+  const until = untilOf(params, today);
+  const asked = asks("/", params, today);
+  const [{ goals }, { rows }, lately] = await Promise.all([get(asked.goals), get(asked.year), asked.lately && get(asked.lately)]);
+  const recent = lately ? lately.rows : rows;
   const both = weeks(today, recent);
   const timer = today.timer && `Timer: ${today.timer.title || today.timer.activity}`;
 

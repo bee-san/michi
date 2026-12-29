@@ -1,19 +1,15 @@
 // The recap of each week, on Goals: the last one whole, the others in a list.
 
+import { recaps as asked } from "./asks.js";
 import { addDays, button, dayLong, dayShort, get, h, length, monday, num, span, store } from "./kit.js";
 import { covers, done, facts, milestoneName } from "./parts.js";
-
-/** The most weeks of one call. */
-const AT_ONCE = 60;
-/** How many they have asked for. They stay when the page is drawn again. */
-let wanted = 9;
 
 export async function readRecaps() {
   const recaps = [];
   let more = true;
-  while (more && recaps.length < wanted) {
+  while (more && recaps.length < asked.wanted) {
     const before = recaps.length ? `&before=${recaps.at(-1).from}` : "";
-    const answer = await get(`/recaps?most=${Math.min(wanted - recaps.length, AT_ONCE)}${before}`);
+    const answer = await get(`/recaps?most=${Math.min(asked.wanted - recaps.length, asked.atOnce)}${before}`);
     recaps.push(...answer.recaps);
     ({ more } = answer);
   }
@@ -49,7 +45,7 @@ export function recapPanel({ recaps, more }, reload) {
     others.length > 0 && h("details", { id: "recaps" }, h("summary", {}, "Earlier Weeks"),
       h("ul", { class: "weeks-before" }, others.map(earlier)),
       more && button("Show More Weeks", "add", () => {
-        wanted += 24;
+        asked.wanted += 24;
         return reload();
       }, { id: "more-weeks", class: "plain" })));
 }

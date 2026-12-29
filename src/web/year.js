@@ -2,14 +2,12 @@
 // Twelve months on a PC, six on a phone. They are read with the pointer, a
 // finger, the keys or the arrows.
 
-import { addDays, addMonths, count, dayLong, h, length, minutes, monthEnd, monthShort, monthStart, num, store } from "./kit.js";
+import { months } from "./asks.js";
+import { addDays, addMonths, count, dayLong, h, length, minutes, monthEnd, monthShort, num, store } from "./kit.js";
 import { atGoal, pager } from "./parts.js";
 import { inWords, say, shadeIn, shades, squares, weeksOf } from "./squares.js";
 
-const months = () => (matchMedia("(max-width: 699px)").matches ? 6 : 12);
-
-/** The first and the last day it shows, up to a day. */
-export const yearDays = (until) => [monthStart(addMonths(until, 1 - months())), until];
+export { yearDays } from "./asks.js";
 
 const says = (row) => `${dayLong(row.from)}: ${row.seconds ? length(row.seconds) : row.from === store.today.day ? "nothing yet" : "a day off"}${atGoal(row) ? `, goal of ${minutes(row.target)} reached` : ""}`;
 /** Where the shades begin, in seconds, while there is no time to work it out from. */

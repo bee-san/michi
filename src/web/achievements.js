@@ -1,6 +1,7 @@
 // Achievements: the last ones that were earned, the nearest ones, and all of
 // them by kind.
 
+import { asks } from "./asks.js";
 import { button, call, dayShort, get, h, icon, num } from "./kit.js";
 import { bar, huge, inJapanese, note } from "./parts.js";
 import { badge } from "./badges.js";
@@ -44,7 +45,7 @@ function seen(groups) {
 }
 
 export async function view({ reload }) {
-  const { on, earned, secrets, latest, nearest, groups } = await get("/achievements");
+  const { on, earned, secrets, latest, nearest, groups } = await get(asks("/achievements").achievements);
   if (!on) {
     const show = async () => {
       try {

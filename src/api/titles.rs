@@ -17,6 +17,7 @@ use super::{App, Body, Params, Part, plans};
 use crate::achievements::Sources;
 use crate::db;
 use crate::entries;
+use crate::entries::local_text;
 use crate::error::{Error, Result};
 use crate::facts::Known;
 use crate::fields::refuse;
@@ -469,16 +470,18 @@ pub async fn sessions(
     Params(mut params): Params,
 ) -> Result<Json<Value>> {
     let (from, to) = (params.day("from")?, params.day("to")?);
-    let most = params.text("most", 10)?;
+    let (most, whole) = (params.text("most", 10)?, params.text("whole", 10)?);
     params.finish()?;
-    let most = match most {
-        None => FEW_SESSIONS,
-        Some(most) => {
-            let number = most.parse().ok().filter(|number| (1..=MOST_SESSIONS).contains(number));
+    let number = |name: &str, sent: Option<String>, usual: i64| match sent {
+        None => Ok(usual),
+        Some(sent) => {
+            let number = sent.parse().ok().filter(|number| (1..=MOST_SESSIONS).contains(number));
             let what = format!("Send a whole number from 1 to {MOST_SESSIONS}.");
-            number.ok_or_else(|| refuse("most", &most.into(), &what))?
+            number.ok_or_else(|| refuse(name, &sent.into(), &what))
         }
     };
+    let most = number("most", most, FEW_SESSIONS)?;
+    let whole = number("whole", whole, MOST_SESSIONS)?;
     app.look(move |conn, now| {
         let log = conn.log(now)?;
         let activities = db::activities(conn)?;
@@ -493,7 +496,21 @@ pub async fn sessions(
             .filter(|(_, day)| (from..=to).contains(day))
             .collect();
         let shown = sessions.iter().take(most as usize);
-        let shown: Vec<_> = shown.map(|(entry, _)| session_json(&log, &activities, entry)).collect();
+        let shown: Vec<_> = shown
+            .enumerate()
+            .map(|(i, (entry, day))| {
+                if (i as i64) < whole {
+                    return session_json(&log, &activities, entry);
+                }
+                json!({
+                    "id": entry.id,
+                    "day": day,
+                    "start": local_text(entry.start_at, entry.utc_offset_min),
+                    "counted": log.counted_of(entry).round() as i64,
+                    "characters": entry.chars,
+                })
+            })
+            .collect();
         Ok(Json(json!({
             "from": from,
             "to": to,

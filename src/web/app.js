@@ -1,6 +1,7 @@
 // The frame around the pages: which one is open, the buttons that are always
 // there, and drawing a page again when something has changed.
 
+import { about, ahead, cameAt, remember } from "./asks.js";
 import { Problem, button, get, h, icon, iconButton, later, now, store } from "./kit.js";
 import { forgetNews, inJapanese, note } from "./parts.js";
 import { addTime, startTimer, stopTimer } from "./dialogs.js";
@@ -75,7 +76,7 @@ function redraw(place, nodes) {
   nodes.forEach((node, i) => {
     const old = place.children[i];
     if (!old) place.append(node);
-    else if (old.outerHTML !== node.outerHTML) old.replaceWith(node);
+    else if (!old.isEqualNode(node)) old.replaceWith(node);
   });
   while (place.children.length > nodes.length) place.lastElementChild.remove();
   for (const id of unfolded) document.getElementById(id)?.setAttribute("open", "");
@@ -233,10 +234,12 @@ async function show({ quiet = false, timed = false } = {}) {
   if (!main.querySelector("h1") && !walled()) main.className = `page-${entry.name.toLowerCase()}`;
   const heading = (name = entry.name) => h("h1", { id: "page-name", tabindex: -1, class: name.length > 24 && "long", ...inJapanese(name) }, name);
   const slow = quiet || setTimeout(waiting, 400);
+  ahead(location.href);
   try {
     const [answer, { activities }, page] = await Promise.all([get("/today"), get("/activities"), later(entry.script)]);
     if (mine !== turn) return;
-    Object.assign(store, { today: answer, activities, readAt: performance.now() });
+    Object.assign(store, { today: answer, activities, readAt: cameAt(answer) });
+    remember(answer);
     drawActions();
     /** `colours` are those of a cover, or null for Michi's own. `said` is for those who
      * hear the page: what has just changed on it. */
@@ -339,6 +342,23 @@ addEventListener("popstate", (event) => {
   arrive();
 });
 
+/* ---------- A link that is about to be pressed ---------- */
+
+const ours = (event) => event.target.closest?.("a[href^='/']");
+let resting = 0;
+// A pointer that only passes by asks for nothing, and neither does one on the page it is on.
+addEventListener("pointerover", (event) => {
+  const link = ours(event);
+  clearTimeout(resting);
+  if (link && event.pointerType === "mouse" && link.href !== location.href && !navigator.connection?.saveData) resting = setTimeout(() => about(link.href), 60);
+});
+// A finger on the menu can only mean one thing. On a cover it can also begin to scroll.
+addEventListener("pointerdown", (event) => {
+  const link = ours(event);
+  clearTimeout(resting);
+  if (link && !event.button && link.href !== location.href && (event.pointerType === "mouse" || link.closest("header"))) about(link.href);
+});
+
 /* ---------- Staying up to date ---------- */
 
 const busy = () => document.visibilityState !== "visible" || document.querySelector("dialog[open]") || main.querySelector("[data-dragging], #days:hover");
@@ -356,5 +376,3 @@ show().then(() => {
   const rest = () => PAGES.forEach(({ script }) => script().catch(() => {}));
   if (!navigator.connection?.saveData) window.requestIdleCallback ? requestIdleCallback(rest, { timeout: 4000 }) : setTimeout(rest, 1500);
 });
-// The Japanese part of the font. Only names of titles need it, so nothing waits.
-document.head.append(h("link", { rel: "stylesheet", href: "/assets/fonts/seed2.css" }));

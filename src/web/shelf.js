@@ -1,6 +1,7 @@
 // The shelf: every novel, game, book and show, its cover first. The page of one
 // of them is in titles.js, at the same address with `?title=`.
 
+import { asks } from "./asks.js";
 import { button, choices, compact, count, dayShort, get, h, icon, later, length, num } from "./kit.js";
 import { finder, inJapanese, typeOf } from "./parts.js";
 import { STATUSES, addTime } from "./dialogs.js";
@@ -60,7 +61,7 @@ const other = (title) => h("li", {}, h("a", { class: "other", id: `book-${title.
   h("span", { class: "sub" }, `${title.activity}, last on ${dayShort(title.last_day)}`)));
 
 async function shelf({ params, go, reload }) {
-  const { titles, only_cards } = await get("/titles");
+  const { titles, only_cards } = await get(asks("/shelf", params).titles);
   left = `${location.pathname}${location.search}`;
   if (!titles.length) {
     search = "";

@@ -1,7 +1,7 @@
 // The cover of a title and what is known about it: how both look, and the
 // dialog to choose them. docs/COVERS.md has the rules.
 
-import { button, call, count, get, h, icon, num, store } from "./kit.js";
+import { button, call, count, get, h, icon, num, plain, store } from "./kit.js";
 import { facts, inJapanese, note, toneOf } from "./parts.js";
 import { STATUSES, field, open } from "./dialogs.js";
 
@@ -50,7 +50,7 @@ const unfolded = new Set();
 /** What a site says is its text, so it is marked as not Michi's own. */
 export function description(title, short = 260) {
   const text = title.facts.description;
-  const words = h("p", { class: "theirs words", id: "description", ...inJapanese(text) }, text.replace(/\n\s*\n/g, "\n"));
+  const words = h("p", { class: "theirs words", id: "description", ...inJapanese(text) }, plain(text.replace(/\n\s*\n/g, "\n")));
   if (text.length < short) return words;
   const more = button("Read More", null, () => {
     unfolded.has(title.id) ? unfolded.delete(title.id) : unfolded.add(title.id);
@@ -69,7 +69,7 @@ export function description(title, short = 260) {
 /** Its names in Japanese, rōmaji and English, apart from the one it has here. */
 export function otherNames({ title, facts: known }) {
   const names = known ? [...new Set([known.japanese, known.romaji, known.english, known.name])].filter((name) => name && name !== title) : [];
-  return names.map((name) => h("p", { class: "theirs other-name", ...inJapanese(name) }, name));
+  return names.map((name) => h("p", { class: "theirs other-name", ...inJapanese(name) }, plain(name)));
 }
 
 const small = (text) => text.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());

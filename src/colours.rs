@@ -521,6 +521,8 @@ mod tests {
     fn the_style_sheet_begins_with_the_colours_of_michi() {
         let Colours { light, dark } = own();
         let style = include_str!("web/app.css");
+        let grounds = format!("OWN = {{ light: \"{}\", dark: \"{}\" }}", light.ground, dark.ground);
+        assert!(include_str!("web/theme.js").contains(&grounds), "theme.js needs {grounds}");
         let missing: Vec<String> = [
             ("ground", light.ground, dark.ground),
             ("track", light.track, dark.track),

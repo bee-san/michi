@@ -1,6 +1,7 @@
 // The page of one title: it wears its own cover, and shows how far they are on its
 // road, its numbers, what it is about, and its history. The shelf leads to it.
 
+import { MOST_SESSIONS, titleOf } from "./asks.js";
 import { button, count, dayLong, dayShort, daysBetween, get, h, icon, length, num, partsOf, span, store } from "./kit.js";
 import { SOURCES, facts, inJapanese, newMilestones, note, sessionList } from "./parts.js";
 import { joinTitle, setLength, setStatus, splitTitle, statusName } from "./dialogs.js";
@@ -113,21 +114,9 @@ function names(title, reload) {
     }, { id: "join" })));
 }
 
-const FIRST_SESSIONS = 20;
-/** As many as the server sends at once. */
-const MOST_SESSIONS = 1000;
-
 export async function titleView({ params, go, reload }) {
-  // Only what looks like an ID goes into the address of a call.
-  const id = /^[0-9a-f]{16}$/.test(params.get("title")) ? params.get("title") : "0";
-  const day = (name) => (/^\d{4}-\d\d-\d\d$/.test(params.get(name)) ? params.get(name) : null);
-  const [from, to] = [day("from"), day("to")];
-  const zoomed = Boolean(from && to && from <= to);
-  const days = zoomed ? `from=${from}&to=${to}` : "";
-  const many = Math.min(Math.max(Number.parseInt(params.get("sessions"), 10) || FIRST_SESSIONS, 1), MOST_SESSIONS);
-  const ask = (days) => get(`/titles/${id}/sessions?most=${MOST_SESSIONS}&${days}`);
-  // The road is always the whole one.
-  const [title, whole, some] = await Promise.all([get(`/titles/${id}?${days}`), ask(""), zoomed && ask(days)]);
+  const { zoomed, many, ...asked } = titleOf(params);
+  const [title, whole, some] = await Promise.all([get(asked.title), get(asked.whole), asked.some && get(asked.some)]);
   const { sessions, sessions_in_all } = some || whole;
   const shown = sessions.slice(0, many);
   // One day has nothing to compare.
@@ -149,7 +138,7 @@ export async function titleView({ params, go, reload }) {
       charts && zoomHelp(),
       h("section", { class: "panel" }, h("h2", {}, "Sessions", h("span", { class: "sub" }, ` ${num(sessions_in_all)}${zoomed ? " in these days" : ""}`)),
         shown.length ? sessionList(shown, title.title, reload) : h("p", { class: "empty" }, "None in these days."),
-        shown.length < sessions.length && button("Show More", "add", () => go({ sessions: Math.min(many + 100, MOST_SESSIONS) }), { id: "more-sessions" })),
+        shown.length < Math.min(sessions_in_all, MOST_SESSIONS) && button("Show More", "add", () => go({ sessions: Math.min(many + 100, MOST_SESSIONS) }), { id: "more-sessions" })),
       names(title, reload),
     ],
   };

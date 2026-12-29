@@ -242,6 +242,16 @@ async fn rows_and_sessions_can_be_cut_to_some_days() {
         (&sessions["sessions"][0]["day"], &sessions["sessions"][0]["speed"]),
         (&json!("2026-12-12"), &json!(14_000))
     );
+    // The ones after `whole` have only what a picture needs, with the same numbers.
+    let long = site.get(&format!("{path}/sessions")).await;
+    let short = site.get(&format!("{path}/sessions?whole=1")).await;
+    assert_eq!((&short["sessions_in_all"], &short["sessions"][0]), (&json!(2), &long["sessions"][0]));
+    let (second, all) = (short["sessions"][1].as_object().unwrap(), &long["sessions"][1]);
+    let mut names: Vec<_> = second.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["characters", "counted", "day", "id", "start"]);
+    assert!(second.iter().all(|(name, value)| *value == all[name]), "{second:?} {all}");
+
     let sessions = site.get(&format!("{path}/sessions?from=2026-12-10&to=2026-12-11")).await;
     assert_eq!(
         (&sessions["sessions_in_all"], &sessions["sessions"][0]["day"]),
@@ -253,6 +263,8 @@ async fn rows_and_sessions_can_be_cut_to_some_days() {
         ("?from=2026-12-20&to=2026-12-01", "to"),
         ("?by=day&from=2020-01-01", "from"),
         ("/sessions?most=0", "most"),
+        ("/sessions?whole=0", "whole"),
+        ("/sessions?whole=x", "whole"),
         ("/sessions?most=1001", "most"),
         ("/sessions?most=x", "most"),
     ] {

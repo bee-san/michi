@@ -1,6 +1,11 @@
 // What every page uses: making elements, calling the API, and writing numbers,
 // times and days the way Michi writes them.
 
+import { forget, read, taken } from "./asks.js";
+import { date } from "./days.js";
+import { letters } from "./letters.js";
+export { addDays, addMonths, daysBetween, monday, monthEnd, monthStart } from "./days.js";
+
 /* ---------- Elements ---------- */
 
 /** Keeps a number and its unit on one line. */
@@ -17,9 +22,17 @@ function fill(element, props, children) {
   }
   // Text stays text: a title from another app can't become HTML.
   const shown = children.flat(9).filter((child) => child !== undefined && child !== null && child !== false);
-  element.append(...shown.map((child) => (typeof child === "string" ? together(child) : child)));
+  element.append(...shown.map((child) => {
+    if (typeof child !== "string") return child;
+    // A list to choose from is in the device's own font.
+    if (element.localName !== "option") letters(child);
+    return together(child);
+  }));
   return element;
 }
+
+/** Japanese that isn't bold is in the device's own font, so it needs no files of Michi's. */
+export const plain = (text) => document.createTextNode(together(text));
 
 export const h = (tag, props, ...children) => fill(document.createElement(tag), props, children);
 export const svg = (tag, props, ...children) =>
@@ -102,18 +115,23 @@ const OLD_PAGE = "This page is out of date. Reload it to go on.";
 
 export async function call(method, path, body) {
   const upload = body instanceof FormData;
+  const changes = method !== "GET";
   let response, answer;
+  // What was asked for ahead has the old numbers, also if it is asked for meanwhile.
+  if (changes) forget();
   try {
-    response = await fetch(`/api/v1${path}`, {
+    ({ response, answer } = await ((!changes && taken(path)) || read(path, {
       method,
       body: body === undefined || upload ? body : JSON.stringify(body),
       headers: body === undefined || upload ? {} : { "Content-Type": "application/json" },
-    });
-    answer = await response.json();
+    })));
   } catch {
-    // No connection, or a proxy that answered in Michi's place.
-    throw new Problem(SILENT, response?.status ?? 0);
+    throw new Problem(SILENT, 0);
+  } finally {
+    if (changes) forget();
   }
+  // A proxy that answered in Michi's place.
+  if (answer === undefined) throw new Problem(SILENT, response.status);
   if (response.ok) return answer;
   if (response.status === 401) throw new Problem(OLD_PAGE, 401);
   throw new Problem(answer.error, response.status, answer.field);
@@ -160,10 +178,21 @@ export const memory = {
 
 /* ---------- Numbers and lengths ---------- */
 
-const digits = new Intl.NumberFormat("en-GB");
-const short = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
-export const num = (n) => digits.format(n);
-export const compact = (n) => (Math.abs(n) >= 10000 ? short.format(n) : num(n));
+// The first number that a browser writes in a language takes a phone 50 ms, so numbers and
+// days are written here, in the way of British English.
+let digits;
+export const num = (n) => Number.isInteger(n) ? String(n).replace(/\B(?=(\d{3})+$)/g, ",") : Math.abs(n) < 1000 && Number.isInteger(n * 100) ? String(n) : (digits ??= new Intl.NumberFormat("en-GB")).format(n);
+const SIZES = ["", "k", "m", "bn", "tn"];
+/** “1.25m”, with so many digits after the point at most. */
+export function short(n, digits) {
+  const [size, i] = [Math.abs(n), 10 ** digits];
+  let at = SIZES.findLastIndex((_, at) => at === 0 || size >= 1000 ** at);
+  let shown = Math.round((size * i) / 1000 ** at) / i;
+  // 999,960 is a million by now.
+  if (shown === 1000 && at < 4) [shown, at] = [1, at + 1];
+  return `${n < 0 ? "-" : ""}${num(shown)}${SIZES[at]}`;
+}
+export const compact = (n) => (Math.abs(n) >= 10000 ? short(n, 1) : num(n));
 export const count = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`;
 export const signed = (n) => (n > 0 ? `+${num(n)}` : n < 0 ? `−${num(-n)}` : "0");
 
@@ -183,38 +212,20 @@ export const bigLength = (seconds) =>
 
 /* ---------- Days and times ---------- */
 
-// Days are texts such as “2026-12-18”. They become dates only to be written
-// or counted, and always in UTC, so the browser's own time zone can't move one.
-const date = (day) => new Date(`${day}T12:00:00Z`);
-export const addDays = (day, n) => new Date(date(day).getTime() + n * 86400000).toISOString().slice(0, 10);
-export const daysBetween = (from, to) => Math.round((date(to) - date(from)) / 86400000);
-export const monday = (day) => addDays(day, -((date(day).getUTCDay() + 6) % 7));
-export const monthStart = (day) => `${day.slice(0, 7)}-01`;
-export const addMonths = (day, n) => {
-  const start = date(monthStart(day));
-  start.setUTCMonth(start.getUTCMonth() + n);
-  return start.toISOString().slice(0, 10);
-};
-export const monthEnd = (day) => addDays(addMonths(day, 1), -1);
-
-const writer = (options) => {
-  const format = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...options });
-  // British English writes “Sept”, unlike every other short month.
-  return (day) => format.format(date(day)).replace("Sept ", "Sep ").replace(/Sept$/, "Sep").replace(",", "");
-};
-const withoutYear = { weekday: "long", day: "numeric", month: "long" };
-const thisYear = (day) => !store.today || store.today.day.slice(0, 4) === day.slice(0, 4);
-const longDay = [writer({ ...withoutYear, year: "numeric" }), writer(withoutYear)];
-const shortDay = [writer({ day: "numeric", month: "short", year: "numeric" }), writer({ day: "numeric", month: "short" })];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const weekday = (day) => WEEKDAYS[date(day).getUTCDay()].slice(0, 3);
+const monthLong = (day) => MONTHS[day.slice(5, 7) - 1];
+export const monthShort = (day) => monthLong(day).slice(0, 3);
+const year = (day) => day.slice(0, 4);
+export const monthName = (day) => `${monthLong(day)} ${year(day)}`;
+export const dayNumber = (day) => String(Number(day.slice(8)));
+const withYear = (text, day) => (!store.today || year(store.today.day) === year(day) ? text : `${text} ${year(day)}`);
 
 /** “Friday 18 December”, with the year if it isn't this one. */
-export const dayLong = (day) => longDay[+thisYear(day)](day);
+export const dayLong = (day) => withYear(`${WEEKDAYS[date(day).getUTCDay()]} ${dayNumber(day)} ${monthLong(day)}`, day);
 /** “18 Dec”, on one line. */
-export const dayShort = (day) => shortDay[+thisYear(day)](day).replaceAll(" ", "\u00a0");
-export const weekday = writer({ weekday: "short" });
-export const monthName = writer({ month: "long", year: "numeric" });
-export const monthShort = writer({ month: "short" });
-export const dayNumber = (day) => String(Number(day.slice(8)));
+export const dayShort = (day) => withYear(`${dayNumber(day)} ${monthShort(day)}`, day).replaceAll(" ", "\u00a0");
 /** “Friday 18 December”, “14 – 20 Dec” or “30 Nov – 6 Dec”. */
 export const span = (from, to) =>
   from === to ? dayLong(from) : `${from.slice(0, 7) === to.slice(0, 7) ? `${dayNumber(from)}\u00a0–\u00a0` : `${dayShort(from)} – `}${dayShort(to)}`;

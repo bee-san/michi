@@ -7,6 +7,7 @@
 // pixels in `size`. A fill is "ink", "soft", "faint" or "paper". `i` is its turn when a card comes up.
 
 import { ICONS, dayShort, length, monthShort, num, store, svg } from "./kit.js";
+import { letters } from "./letters.js";
 
 const NARROW = 0.28;
 const LABEL = 16;
@@ -330,6 +331,7 @@ export async function paint(canvas, card, { name, colours, named }) {
   const { lead: before, big: fact, after } = named || !card.hidden ? card : card.hidden;
   const words = { lead: before, big: together(fact), after: together(after) };
   // A canvas doesn't wait for a font by itself.
+  letters(words.big);
   await Promise.all([document.fonts.load("800 40px Seed", words.big), document.fonts.load("400 40px Seed", words.after)]).catch(() => {});
   Object.assign(canvas, { width, height });
   const context = canvas.getContext("2d");

@@ -1,6 +1,7 @@
 // Goals: the one for each day in large, the others, those with an end, the last
 // week, the last 30 days, what is ahead, and the milestones as a road with a stretch for each step.
 
+import { asks } from "./asks.js";
 import { addDays, button, clock, count, dayShort, get, h, icon, length, minutes, num, partsOf, span, store } from "./kit.js";
 import { atGoal, bar, covers, done, goalDays, huge, longestOf, mid, midTime, milestoneName, newMilestones } from "./parts.js";
 import { GOALS, addGoal, editGoal, goalName } from "./dialogs.js";
@@ -120,8 +121,8 @@ function milestones({ reached, next }) {
 }
 
 export async function view({ reload, params }) {
-  const today = store.today.day;
-  const [answer, reached, earned, week, recaps, { rows }] = await Promise.all([get("/goals"), get("/milestones"), get("/achievements"), get("/stats/summary?range=week"), readRecaps(), get(`/stats/series?by=day&from=${addDays(today, -29)}&to=${today}`)]);
+  const asked = asks("/goals", params, store.today);
+  const [answer, reached, earned, week, recaps, { rows }] = await Promise.all([get(asked.goals), get(asked.milestones), get(asked.achievements), get(asked.week), readRecaps(), get(asked.days)]);
   const { goals, earlier, plans, heading, rest_days } = answer;
   const over = plans.filter(isEarlier).toReversed();
   const ahead = headingPanel(heading);

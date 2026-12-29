@@ -31,10 +31,12 @@ const FILES: &[(&str, &str, &str)] = files! {
     "anki.js": SCRIPT,
     "app.css": "text/css; charset=utf-8",
     "app.js": SCRIPT,
+    "asks.js": SCRIPT,
     "badges.js": SCRIPT,
     "chart.js": SCRIPT,
     "charts.js": SCRIPT,
     "covers.js": SCRIPT,
+    "days.js": SCRIPT,
     "dialogs.js": SCRIPT,
     "goals.js": SCRIPT,
     "habits.js": SCRIPT,
@@ -48,6 +50,7 @@ const FILES: &[(&str, &str, &str)] = files! {
     "road.js": SCRIPT,
     "settings.js": SCRIPT,
     "shelf.js": SCRIPT,
+    "signs.js": SCRIPT,
     "speed.js": SCRIPT,
     "squares.js": SCRIPT,
     "theme.js": SCRIPT,
@@ -56,6 +59,7 @@ const FILES: &[(&str, &str, &str)] = files! {
     "today.js": SCRIPT,
     "wall.js": SCRIPT,
     "words.js": SCRIPT,
+    "letters.js": SCRIPT,
     "lines.js": SCRIPT,
     "wrapped.js": SCRIPT,
     "wrapped-art.js": SCRIPT,
@@ -66,12 +70,11 @@ const FILES: &[(&str, &str, &str)] = files! {
 };
 
 /// LINE Seed JP: its letters in both weights, and then the bold weight for Japanese,
-/// a few signs to a file. scripts/fonts.py makes all of them. The style sheet says
+/// a few signs to a file. scripts/fonts.py makes all of them, and signs.js, which says
 /// which signs are in which file.
 const FONTS: &[(&str, &str, &[u8])] = &[
     ("seed2-400.woff2", "font/woff2", include_bytes!("web/fonts/seed2-400.woff2")),
     ("seed2-800.woff2", "font/woff2", include_bytes!("web/fonts/seed2-800.woff2")),
-    ("seed2.css", "text/css; charset=utf-8", include_bytes!("web/fonts/seed2.css")),
 ];
 
 /// The Japanese files one after the other, `seed2-800-0.woff2` first.
@@ -103,7 +106,7 @@ pub fn pages() -> Router<App> {
     let pages = PAGES.iter().fold(Router::new(), |router, page| {
         router.route(
             page,
-            get(move |RawQuery(query): RawQuery| async move { page_file(&PAGE[script_page(page, query)]) }),
+            get(move |RawQuery(query): RawQuery| async move { page_file(&PAGE[view_of(page, query)]) }),
         )
     });
     pages
@@ -138,24 +141,34 @@ fn scripts_of(name: &str, found: &mut Vec<&'static str>) {
 /// change, and with all the scripts it is going to need, so that they come at once
 /// and not one after the other. The last one is for an address without a page.
 static PAGE: LazyLock<HashMap<&str, String>> = LazyLock::new(|| {
-    PAGES.iter().chain(&["/titles", "/nothing"]).map(|path| (*path, made_page(path))).collect()
+    let views = VIEWS.iter().map(|view| (view.2, made_page(&[view.0, view.2])));
+    PAGES.iter().chain(&["/nothing"]).map(|page| (*page, made_page(&[page]))).chain(views).collect()
 });
 
-/// The page of a title has the address of the shelf, but scripts of its own.
-fn script_page(page: &str, query: Option<String>) -> &str {
-    let title = page == "/shelf"
-        && query.is_some_and(|query| query.split('&').any(|part| part.starts_with("title=")));
-    if title { "/titles" } else { page }
+/// What has the address of a page and scripts of its own as well: the page, how a part
+/// of its query begins, and the script.
+const VIEWS: &[(&str, &str, &str)] = &[
+    ("/shelf", "title=", "/titles"),
+    ("/goals", "wrapped=", "/wrapped-art"),
+    ("/charts", "show=anki", "/anki"),
+    ("/charts", "show=words", "/words"),
+    ("/charts", "show=kanji", "/kanji"),
+];
+
+fn view_of(page: &'static str, query: Option<String>) -> &'static str {
+    let query = query.unwrap_or_default();
+    let asked =
+        |view: &&(&str, &str, &str)| view.0 == page && query.split('&').any(|part| part.starts_with(view.1));
+    VIEWS.iter().find(asked).map_or(page, |view| view.2)
 }
 
-fn made_page(path: &str) -> String {
-    let own = match path {
-        "/" => "today.js".into(),
-        other => format!("{}.js", other.trim_start_matches('/')),
-    };
+fn made_page(paths: &[&str]) -> String {
     let mut scripts = Vec::new();
     scripts_of("app.js", &mut scripts);
-    scripts_of(&own, &mut scripts);
+    for path in paths {
+        let own = if *path == "/" { "today" } else { path.trim_start_matches('/') };
+        scripts_of(&format!("{own}.js"), &mut scripts);
+    }
     let place = format!("/assets/v/{}/", *VERSION);
     let early: String =
         scripts.iter().map(|name| format!("<link rel=\"modulepreload\" href=\"{place}{name}\">\n")).collect();

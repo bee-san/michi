@@ -1,6 +1,7 @@
 // Settings: how it looks, when days start, activities, where data comes from,
 // and how apps and bots call.
 
+import { asks } from "./asks.js";
 import { button, call, choices, count, dayShort, get, h, icon, iconButton, moment, num, store } from "./kit.js";
 import { note, sign, swatch } from "./parts.js";
 import { COLOURS, deleteLines, editActivity, revokeDevice } from "./dialogs.js";
@@ -227,7 +228,7 @@ function devices(all, reload) {
 }
 
 export async function view({ reload }) {
-  const [settings, { sources: from }, { devices: known }, { decks: all }, { note_types: kinds }, health, text] = await Promise.all(["/settings", "/ingest/status", "/devices", "/anki/decks", "/anki/note-types", "/health", "/lines"].map(get));
+  const [settings, { sources: from }, { devices: known }, { decks: all }, { note_types: kinds }, health, text] = await Promise.all(Object.values(asks("/settings")).map(get));
   return [
     looks(),
     days(settings, reload),

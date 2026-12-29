@@ -3,7 +3,7 @@
 // page, and each line is the same round amount. So it says something without a
 // known length, too.
 
-import { button, clock, count, dayLong, dayShort, h, length, num, store } from "./kit.js";
+import { button, clock, count, dayLong, dayShort, h, length, num, short, store } from "./kit.js";
 import { pager } from "./parts.js";
 
 const HOUR = 3600;
@@ -12,7 +12,7 @@ const TIMES = [0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].ma
 const CHARACTERS = [2, 3, 4, 5, 6, 7].flatMap((power) => [1, 2, 2.5, 5].map((n) => n * 10 ** power));
 const MOST_LINES = 8;
 /** “1.25m”: a stone says exactly where it stands. */
-const stone = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 2 });
+const stone = (n) => short(n, 2);
 
 /** What was read or tapped last, and whether the road is a table. Both stay when
  * the page is drawn again. */
@@ -36,7 +36,7 @@ export function road(title, sessions, more = 0) {
   const lines = known ? MOST_LINES : Math.min(MOST_LINES, Math.ceil(sittings.length / 3));
   const steps = inCharacters ? CHARACTERS : TIMES;
   const step = steps.find((step) => whole / step <= lines) ?? whole;
-  const amount = inCharacters ? (n) => stone.format(n) : (n) => (n ? length(n) : "0 h");
+  const amount = inCharacters ? (n) => stone(n) : (n) => (n ? length(n) : "0 h");
 
   const pieces = sittings.map(() => []);
   const part = (kind, from, to, line) => h("i", { class: kind, style: { left: `${((from - line * step) / step) * 100}%`, width: `${((to - from) / step) * 100}%` } });

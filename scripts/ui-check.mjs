@@ -2702,6 +2702,77 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 }
 await b.view(1440, 900);
 
+// A page asks for everything it needs at once, and for nothing twice or in vain.
+{
+  await b.open(`${site.url}/`);
+  const calls = "performance.getEntriesByType('resource').map((one) => one.name.split('/api/v1')[1]).filter(Boolean)";
+  /** What was asked for ahead and no page has taken. */
+  const spare = `(async () => {
+    const { taken } = await import(document.querySelector("script[src*='/asks.js']").src);
+    return ${calls}.filter((path) => taken(path));
+  })()`;
+  const title = most ? [`/shelf?title=${most.id}`, `/shelf?title=${most.id}&from=2026-12-01&to=2026-12-18&sessions=40`] : [];
+  const charts = ["", "?range=day", "?range=week", "?range=year", "?range=all", "?range=all&year=2026", "?from=2026-11-20&to=2026-12-10", "?show=anki", "?show=words", "?show=kanji", "?show=kanji&range=year&by=jlpt"];
+  for (const path of ["/", "/?until=2026-12-01", "/shelf", ...title, "/goals", "/achievements", "/history", "/history?day=2026-12-10&month=2026-11", ...charts.map((view) => `/charts${view}`), "/settings"]) {
+    await b.open(site.url + path);
+    await wait(200);
+    const asked = await b.js(calls);
+    check(asked.length > 1 && new Set(asked).size === asked.length, `${path}: asks for nothing twice`, asked);
+    const left = await b.js(spare);
+    check(!left.length, `${path}: asks for nothing in vain`, left);
+  }
+
+  // A mouse that rests on a link gets a start. A link to the page they are on does nothing.
+  await b.open(`${site.url}/`);
+  await wait(200);
+  const over = async (link) => {
+    const [x, y] = await b.js(`(() => { const box = document.querySelector("${link}").getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; })()`);
+    await b.mouse("mouseMoved", x, y);
+  };
+  const since = async (work) => {
+    await b.js("performance.clearResourceTimings()");
+    await work();
+    await wait(300);
+    return b.js(calls);
+  };
+  const none = await since(() => over(".nav[href='/']"));
+  check(!none.length, "a link to the page they are on asks for nothing", none);
+  const ahead = await since(() => over(".nav[href='/shelf']"));
+  check(ahead.includes("/titles") && ahead.includes("/today"), "a link they rest on is asked for ahead", ahead);
+  const then = await since(async () => {
+    await click(".nav[href='/shelf']");
+    await b.until("document.querySelector('.book')", "the shelf");
+  });
+  check(!then.includes("/titles"), "and not once more when they press it", then);
+  // A change makes it old at once.
+  await over(".nav[href='/goals']");
+  await wait(300);
+  const kept = await b.js(`(async () => {
+    const { forget, taken } = await import(document.querySelector("script[src*='/asks.js']").src);
+    forget();
+    return Boolean(taken("/goals"));
+  })()`);
+  check(!kept, "what was asked for before a change isn't shown after it");
+  await b.mouse("mouseMoved", 1, 1);
+}
+
+// The browser hears only of the files of the font that a page has signs of.
+{
+  await b.open(`${site.url}/shelf`);
+  const [all, missing] = await b.js(`(() => {
+    const own = (one) => [...one.childNodes].filter((node) => node.nodeType === 3).map((node) => node.data).join("");
+    const bold = [...document.querySelectorAll("#main *")].filter((one) => { const { fontWeight, fontFamily } = getComputedStyle(one); return fontWeight >= 700 && fontFamily.startsWith("Seed"); }).map(own);
+    const signs = [...new Set(bold.join(""))].filter((sign) => /[\\u3041-\\u30ff\\u4e00-\\u9fff]/.test(sign));
+    const known = new Set([...document.fonts].flatMap((font) => font.unicodeRange.toUpperCase().split(",").flatMap((part) => {
+      const [from, to] = part.trim().replace("U+", "").split("-").map((code) => parseInt(code, 16));
+      return to - from > 500 ? [] : Array.from({ length: (to || from) - from + 1 }, (_, i) => from + i);
+    })));
+    return [document.fonts.size, signs.length ? signs.filter((sign) => !known.has(sign.codePointAt(0))) : ["no signs at all"]];
+  })()`);
+  check(all < 200, "few files of the font on a page", all);
+  check(!missing.length, "each sign in bold has its file", missing);
+}
+
 // A page that is slow, or never comes, says so where it can be read, also from the page of a title.
 for (const [width, height] of [[1440, 900], [390, 844]]) for (const from of ["/shelf", most && `/shelf?title=${most.id}`]) for (const how of ["slow", "down"]) {
   const where = `${width} px, from ${from === "/shelf" ? "the shelf" : "a title"}, ${how}`;

@@ -1,10 +1,11 @@
 // Charts, for words: how many were new, which titles brought them, how many of
 // them are on their cards, and which ones may be worth a card.
 
+import { unitFor } from "./asks.js";
 import { button, call, count, dayShort, daysBetween, get, h, num, store } from "./kit.js";
 import { bar, huge, inJapanese, mid, note, swatch, thumb } from "./parts.js";
 import { chart, zoomHelp } from "./chart.js";
-import { NOT_YET, PER, labelSteps, rowsOf, unitFor } from "./charts.js";
+import { NOT_YET, PER, labelSteps, rowsOf } from "./charts.js";
 import { pair } from "./anki.js";
 import { findLine, wordCell } from "./lines.js";
 
@@ -122,17 +123,13 @@ function worthLearning({ met, to_learn, to_learn_in_all }) {
       to_learn_in_all > to_learn.length && h("p", { class: "sub" }, `These are the first ${num(to_learn.length)} of ${num(to_learn_in_all)}.`)));
 }
 
-export async function wordCharts(from, to, zoom, unzoom, { reload }) {
+export async function wordCharts(from, to, zoom, unzoom, { reload }, asked) {
   const today = store.today.day;
-  let answer = null;
-  if (!from) {
-    // Words can go back further than the log, if a file did.
-    answer = await get(`/stats/words?by=month&from=${today}&to=${today}`);
-    from = [answer.first_day, store.today.first_day, today].filter(Boolean).sort()[0];
-  }
+  // Words can go back further than the log, if a file did.
+  if (asked.first) from = [(await get(asked.first)).first_day, from].filter(Boolean).sort()[0];
   const covered = daysBetween(from, to) + 1;
   const by = unitFor(covered);
-  answer = await get(`/stats/words?by=${by}&from=${from}&to=${to}`);
+  const answer = await get(asked.answer ?? `/stats/words?by=${by}&from=${from}&to=${to}`);
   if (!answer.counting && !answer.first_day) {
     return [nothing("No Dictionary Yet", "Install it on the server first. The page about running Michi says how.")];
   }

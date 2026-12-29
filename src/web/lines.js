@@ -1,6 +1,6 @@
 // The lines they have read, if their text is kept: those of a word, and a search.
 
-import { button, call, count, dayShort, get, h, icon, num, clock } from "./kit.js";
+import { button, call, count, dayShort, get, h, icon, num, plain, clock } from "./kit.js";
 import { inJapanese } from "./parts.js";
 import { look } from "./dialogs.js";
 
@@ -14,10 +14,10 @@ function marked({ text, marks }) {
   let at = 0;
   for (const [from, length] of marks) {
     if (from < at || !length) continue;
-    parts.push(signs.slice(at, from).join(""), h("mark", {}, signs.slice(from, from + length).join("")));
+    parts.push(plain(signs.slice(at, from).join("")), h("mark", {}, signs.slice(from, from + length).join("")));
     at = from + length;
   }
-  return [...parts, signs.slice(at).join("")];
+  return [...parts, plain(signs.slice(at).join(""))];
 }
 
 const line = (found) => h("li", {}, h("p", { class: "theirs", lang: "ja" }, marked(found)),

@@ -15,6 +15,14 @@ export const zoomHelp = () => h("p", { class: "sub", id: "chart-help" }, matchMe
 /** The charts that are shown as a table. It stays so on the next range. */
 const asTable = new Set();
 
+/** How each chart is drawn for its width. All widths are read before the first is drawn, as
+ * the browser would else lay out the page again for each chart. */
+const lays = new WeakMap();
+const sized = new ResizeObserver((entries) => {
+  const plots = entries.map(({ target }) => [target, target.clientWidth]);
+  for (const [plot, width] of plots) lays.get(plot)(width);
+});
+
 /** Round steps for an axis: up to four of them, from 0 or, for dots, from near
  * the lowest value. `sizes` are the steps to choose from; without them, 1, 2, 5, 10, … */
 function scale(low, high, sizes) {
@@ -143,8 +151,8 @@ export function chart({ id, title, figures, words, sub, line, news, rows, value,
       readout.style.left = `${Math.max(0, Math.min(left, width - size))}px`;
     }
 
-    function lay() {
-      width = plot.clientWidth;
+    function lay(wide) {
+      width = wide;
       if (!width) return;
       const band = width / rows.length;
       const thick = Math.min(band * (band < 8 ? 0.86 : 0.7), 46);
@@ -267,7 +275,8 @@ export function chart({ id, title, figures, words, sub, line, news, rows, value,
       },
     };
     for (const [name, act] of Object.entries(on)) plot.addEventListener(name, act);
-    new ResizeObserver(lay).observe(plot);
+    lays.set(plot, lay);
+    sized.observe(plot);
 
     const keys = (legend ?? []).map(([name, shape]) => h("li", {}, h("i", { class: shape, "aria-hidden": "true" }), name));
     // A bar of nothing can't be gold, but a foot is always there.

@@ -1,11 +1,12 @@
 // Charts, for kanji: how many of the jōyō kanji they know, every kanji by how
 // well they know it, and those they have read that are on no card.
 
-import { choices, count, dayShort, daysBetween, get, h, icon, num, signed, store } from "./kit.js";
+import { unitFor } from "./asks.js";
+import { choices, count, dayShort, daysBetween, get, h, icon, num, plain, signed, store } from "./kit.js";
 import { huge, inJapanese, note } from "./parts.js";
 import { look } from "./dialogs.js";
 import { chart, zoomHelp } from "./chart.js";
-import { NOT_YET, PER, labelSteps, rowsOf, unitFor } from "./charts.js";
+import { NOT_YET, PER, labelSteps, rowsOf } from "./charts.js";
 
 /** From the best to none: the name in the API, its class, and what it is called. */
 const LEVELS = [
@@ -51,7 +52,7 @@ async function open(kanji) {
   const { words, words_in_all, read } = answer;
   const lists = [answer.grade && (answer.grade.startsWith("Grade") ? `School ${answer.grade.toLowerCase()}` : answer.grade), answer.jlpt && `JLPT ${answer.jlpt}`, answer.common && `number ${num(answer.common)} by how common it is`].filter(Boolean).join(", ");
   look({
-    title: h("span", { class: "one-kanji", lang: "ja" }, kanji),
+    title: h("span", { class: "one-kanji", lang: "ja" }, plain(kanji)),
     wide: true,
     content: [
       h("div", { class: "of-kanji" },
@@ -123,7 +124,7 @@ function wall(group) {
   const id = `wall-${group.key}`;
   const cells = all.map((kanji, i) => {
     const [name, words] = levelOf.get(kanji);
-    return h("span", { class: `kan ${name}`, role: "option", id: `${id}-${i}`, "aria-label": `${kanji}, ${words.toLowerCase()}`, "aria-selected": "false" }, kanji);
+    return h("span", { class: `kan ${name}`, role: "option", id: `${id}-${i}`, "aria-label": `${kanji}, ${words.toLowerCase()}`, "aria-selected": "false" }, plain(kanji));
   });
   let at = Math.min(kept.get(id) ?? 0, all.length - 1);
   const move = (to, shown = true) => {
@@ -203,7 +204,7 @@ function missing({ read, in_anki }) {
   if (!in_anki) return null;
   if (!not_in_anki.length) return panel(h("p", {}, `Every kanji you have read 3 times or more since ${dayShort(first_day)} is on a card.`));
   const cell = ({ kanji, times, titles }) => h("li", {}, h("button", { type: "button", class: "met", id: `met-${kanji}`, title: titles.join(", "), onclick: () => open(kanji) },
-    h("span", { class: "sign-of", lang: "ja" }, kanji), h("span", { class: "sub" }, `${count(times, "time", "times")} in ${count(titles.length, "title", "titles")}`)));
+    h("span", { class: "sign-of", lang: "ja" }, plain(kanji)), h("span", { class: "sub" }, `${count(times, "time", "times")} in ${count(titles.length, "title", "titles")}`)));
   const list = (some) => h("ul", { class: "met-list" }, some.map(cell));
   const more = not_in_anki.slice(FEW_READ);
   return panel(h("p", { class: "sub" }, `You have read them 3 times or more since ${dayShort(first_day)}.`), list(not_in_anki.slice(0, FEW_READ)),
@@ -211,13 +212,11 @@ function missing({ read, in_anki }) {
       not_in_anki_in_all > not_in_anki.length && h("p", { class: "sub" }, `These are the first ${num(not_in_anki.length)} of ${num(not_in_anki_in_all)}.`)));
 }
 
-export async function kanjiCharts(from, to, zoom, unzoom, context) {
+export async function kanjiCharts(from, to, zoom, unzoom, context, asked) {
   const today = store.today.day;
-  from ??= store.today.first_day ?? today;
   const covered = daysBetween(from, to) + 1;
   const unit = unitFor(covered);
-  const by = BY.some(([key]) => key === context.params.get("by")) ? context.params.get("by") : "grade";
-  const [all, time] = await Promise.all([get(`/kanji?by=${by}`), get(`/stats/kanji?by=${unit}&from=${from}&to=${to}`)]);
+  const [all, time] = await Promise.all([get(asked.all), get(asked.time)]);
   if (!all.in_anki) {
     return [h("section", { class: "panel", id: "no-kanji" }, h("h2", {}, "No Kanji Yet"), h("p", { class: "empty" }, "They are here within 15 minutes after Anki syncs."),
       h("p", {}, h("a", { class: "btn", href: "/settings" }, "Choose the Field With the Word", icon("right")))), all.read.first_day && missing(all)];

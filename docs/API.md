@@ -2286,7 +2286,7 @@ curl "$MICHI/api/v1/titles/$TITLE?by=week"
 
 ### `GET /titles/{id}/sessions`
 
-The entries of a title, the newest first. `from` and `to` cut them to some days, by the day they began. `most` is how many to send, from 1 to 1000, and 30 if left out.
+The entries of a title, the newest first. `from` and `to` cut them to some days, by the day they began. `most` is how many to send, from 1 to 1000, and 30 if left out. `whole` is how many of those are sent with everything, all of them if left out: the ones after it have only `id`, `day`, `start`, `counted` and `characters`, which is enough for a picture of all sessions.
 
 ```sh
 curl "$MICHI/api/v1/titles/$TITLE/sessions?most=1"

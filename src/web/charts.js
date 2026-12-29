@@ -3,7 +3,8 @@
 // Anki is a view of its own (anki.js), and so are the words (words.js) and the
 // kanji (kanji.js).
 
-import { addDays, addMonths, button, choices, clock, compact, count, dayLong, dayNumber, dayShort, daysBetween, get, h, iconButton, later, length, minutes, monday, monthEnd, monthName, monthShort, monthStart, num, partsOf, signed, span, store, weekday } from "./kit.js";
+import { asks, chartsOf, unitFor } from "./asks.js";
+import { addDays, addMonths, button, choices, clock, compact, count, dayLong, dayNumber, dayShort, daysBetween, get, h, iconButton, later, length, minutes, monthName, monthShort, num, partsOf, signed, span, store, weekday } from "./kit.js";
 import { atGoal, bar, covers, goalDays, hugeTime, inJapanese, mid, sign, slotOf, swatch, thumb } from "./parts.js";
 import { chart, zoomHelp } from "./chart.js";
 import { speedCards } from "./speed.js";
@@ -11,17 +12,6 @@ import { bestOf, hoursOfWeek, yearOfDays } from "./habits.js";
 
 const VIEWS = [["study", "Overview"], ["anki", "Anki"], ["words", "Words"], ["kanji", "Kanji"]];
 const RANGES = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["all", "All"]];
-
-/** The first and last day of the period a day is in. */
-function period(range, day) {
-  switch (range) {
-    case "day": return [day, day];
-    case "week": return [monday(day), addDays(monday(day), 6)];
-    case "month": return [monthStart(day), monthEnd(day)];
-    case "year": return [`${day.slice(0, 4)}-01-01`, `${day.slice(0, 4)}-12-31`];
-    default: return [null, store.today.day];
-  }
-}
 
 /** The same day one period on, or the last one there is. */
 function shift(range, day, by) {
@@ -31,9 +21,6 @@ function shift(range, day, by) {
 
 const periodName = (range, from, to) =>
   ({ day: () => dayLong(from), month: () => monthName(from), year: () => from.slice(0, 4), all: () => "All Time" }[range] ?? (() => span(from, to)))();
-
-/** One bar for each day, week or month, so that there are never too many. */
-export const unitFor = (days) => (days <= 93 ? "day" : days <= 800 ? "week" : "month");
 
 const HOUR = 3600;
 export const TIME_STEPS = [60, 300, 600, 900, 1800, HOUR, 2 * HOUR, 3 * HOUR, 5 * HOUR, 10 * HOUR, 20 * HOUR, 50 * HOUR, 100 * HOUR];
@@ -46,8 +33,6 @@ export const NOT_YET = [["", "still to come"]];
 
 /** So many titles have a colour of their own: more can't be told apart in a bar. */
 const COLOURED = 5;
-/** And so many are listed. */
-const LISTED = 12;
 /** The colour of everything that has none. */
 const REST = 7;
 
@@ -112,8 +97,8 @@ function timeChart(rows, { parts, column, ...rest }) {
 /* ---------- A single day ---------- */
 
 /** Its hours, and the other numbers next to the day before. */
-async function oneDay(day) {
-  const [answer, { rows: [before, now] }, { titles }] = await Promise.all([get(`/days/${day}`), get(`/stats/series?by=day&from=${addDays(day, -1)}&to=${day}`), get(`/stats/series?by=day&from=${day}&to=${day}&titles=${LISTED}`)]);
+async function oneDay(day, asked) {
+  const [answer, { rows: [before, now] }, { titles }] = await Promise.all([get(asked.answer), get(asked.both), get(asked.titles)]);
   const start = answer.hours[0] ? Number(clock(answer.hours[0].start).slice(0, 2)) - answer.hours[0].hour : 4;
   // Counted back from the end of the day, as its start isn't in the answer.
   const passed = day === store.today.day ? 24 - Math.floor((Date.parse(store.today.ends_at) - Date.parse(store.today.now)) / 3600000) : 25;
@@ -165,28 +150,11 @@ export const labelSteps = (by, covered) => by === "month" ? [1, 3, 6, 12, 24, 60
   // Every month once at most, where the labels are months.
   .filter((step) => by === "day" || covered <= 366 || step >= 5);
 
-/** The year whose days are shown: the one of the page, or over all of the time
- * the one that was turned to. Shorter periods have none. */
-function yearShown(range, from, zoomed, asked) {
-  const last = Number(store.today.day.slice(0, 4));
-  if (zoomed || !["year", "all"].includes(range)) return null;
-  if (range === "year") return Number(from.slice(0, 4));
-  const first = Number((store.today.first_day ?? store.today.day).slice(0, 4));
-  return /^\d{4}$/.test(asked) ? Math.min(Math.max(Number(asked), first), last) : last;
-}
-
-async function manyDays(range, from, to, zoom, unzoom, { params, go }) {
+async function manyDays({ range, from, to, year }, zoom, unzoom, { params, go }, asked) {
   const today = store.today.day;
-  const year = yearShown(range, from, unzoom, params.get("year"));
-  const sum = await get(`/stats/summary?${unzoom ? `from=${from}&to=${to}` : `range=${range}&anchor=${to < today ? to : today}`}`);
-  // For “All”, only the server knows the first day.
-  from ??= sum.from;
   const covered = daysBetween(from, to) + 1;
   const by = unitFor(covered);
-  const asked = `by=${by}&from=${from}&to=${to}`;
-  const [{ rows: sent, titles, titles_in_all }, speed, habits] = await Promise.all([get(`/stats/series?${asked}&titles=${LISTED}`), get(`/stats/speed?${asked}`),
-    // Two weeks are the least for a habit, and only a year or more has bests.
-    covered >= 14 || year ? get(`/stats/habits?${[range !== "all" || unzoom ? `from=${from}&to=${to}` : "", year ? `year=${year}` : ""].filter(Boolean).join("&")}`) : {}]);
+  const [sum, { rows: sent, titles, titles_in_all }, speed, habits] = await Promise.all([get(asked.sum), get(asked.series), get(asked.speed), asked.habits ? get(asked.habits) : {}]);
   const rows = rowsOf(sent, by, covered);
   const days = Math.max(sum.days, 1);
   const total = (of) => rows.reduce((sum, row) => sum + of(row), 0);
@@ -231,7 +199,7 @@ async function manyDays(range, from, to, zoom, unzoom, { params, go }) {
       target: (row) => row.target && row.target * 60,
       below: [breakdown(parts), more.length > 0 && h("details", { id: "more-titles" }, h("summary", {}, `${count(titles_in_all - COLOURED, "More Title", "More Titles")}`),
         breakdown(more.map((title) => ({ name: title.title, seconds: title.seconds, lead: () => thumb(title), href: `/shelf?title=${title.id}`, ...inJapanese(title.title) }))),
-        titles_in_all > LISTED && h("p", {}, h("a", { class: "out", href: "/shelf?sort=time" }, "All Titles on the Shelf")))].filter(Boolean),
+        titles_in_all > titles.length && h("p", {}, h("a", { class: "out", href: "/shelf?sort=time" }, "All Titles on the Shelf")))].filter(Boolean),
     }),
     (known.length > 0 || rows.some((row) => row.seconds || row.cards || row.characters)) && zoomHelp(),
     year && yearOfDays(habits.year, { counting: params.get("count"), choose: (count) => go({ count }), turn: range === "all" && ((year) => go({ year: String(year) })) }),
@@ -265,21 +233,18 @@ async function manyDays(range, from, to, zoom, unzoom, { params, go }) {
 export async function view(context) {
   const { params, go } = context;
   const today = store.today.day;
-  const valid = (text) => (/^\d{4}-\d\d-\d\d$/.test(text) ? text : null);
-  const show = VIEWS.some(([key]) => key === params.get("show")) ? params.get("show") : "study";
-  // Kanji are learned over years, so without a period there are all of them.
-  const usual = show === "kanji" && !params.get("day") ? "all" : "month";
-  const range = RANGES.some(([key]) => key === params.get("range")) ? params.get("range") : usual;
-  const day = [valid(params.get("day")) ?? today, today].sort()[0];
-  const zoomed = valid(params.get("from")) && valid(params.get("to")) && params.get("from") <= params.get("to");
-  const [from, to] = zoomed ? [params.get("from"), params.get("to")] : period(range, day);
+  const now = { day: today, first: store.today.first_day };
+  const shown = chartsOf(params, now);
+  const { show, range, day, zoomed, from, to } = shown;
+  const asked = asks("/charts", params, now);
   const unzoom = () => go({ from: null, to: null });
   const zoom = (first, last) => go({ from: first.from, to: last.to });
   const name = periodName(range, from, to);
   const turn = (by) => go({ day: shift(range, day, by), from: null, to: null });
-  const content = show === "anki" ? await (await later(() => import("./anki.js"))).ankiCharts(zoomed ? "zoom" : range, from, to, zoom, zoomed ? unzoom : null, context)
-    : show === "words" ? await (await later(() => import("./words.js"))).wordCharts(from, to, zoom, zoomed ? unzoom : null, context)
-    : show === "kanji" ? await (await later(() => import("./kanji.js"))).kanjiCharts(from, to, zoom, zoomed ? unzoom : null, context) : zoomed && from === to ? await oneDay(from) : !zoomed && range === "day" ? await oneDay(day) : await manyDays(range, from, to, zoom, zoomed ? unzoom : null, context);
+  const content = show === "anki" ? await (await later(() => import("./anki.js"))).ankiCharts(zoomed ? "zoom" : range, from, to, zoom, zoomed ? unzoom : null, context, asked)
+    : show === "words" ? await (await later(() => import("./words.js"))).wordCharts(from, to, zoom, zoomed ? unzoom : null, context, asked)
+    : show === "kanji" ? await (await later(() => import("./kanji.js"))).kanjiCharts(from, to, zoom, zoomed ? unzoom : null, context, asked)
+    : asked.sum ? await manyDays(shown, zoom, zoomed ? unzoom : null, context, asked) : await oneDay(from, asked);
   return [
     h("div", { class: "bar-top" },
       choices("show", "What", VIEWS, show, (value) => go({ show: value !== "study" && value })),

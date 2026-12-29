@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Cuts LINE Seed JP into src/web/fonts/, with the style sheet for it.
+"""Cuts LINE Seed JP into src/web/fonts/, and writes src/web/signs.js, which says what
+is in which file.
 
     uv run --with fonttools --with brotli scripts/fonts.py ExtraBold.ttf Regular.ttf
 
@@ -7,7 +8,7 @@ Both files are from https://github.com/google/fonts/tree/main/ofl/lineseedjp
 (LY Corporation, SIL Open Font License, src/web/fonts/OFL.txt).
 
 A browser keeps a font for a year under its name. After any change here, raise
-CUT here, in src/web.rs, app.css, app.js and index.html, or a page is drawn with
+CUT here, in src/web.rs, app.css, letters.js and index.html, or a page is drawn with
 letters of two versions.
 """
 
@@ -57,16 +58,6 @@ def cut(path, wanted, features):
     return out.getvalue()
 
 
-def ranges(group):
-    runs = []
-    for sign in sorted(group):
-        if runs and runs[-1][1] == sign - 1:
-            runs[-1][1] = sign
-        else:
-            runs.append([sign, sign])
-    return ",".join(f"U+{a:x}" + (f"-{b:x}" if b > a else "") for a, b in runs)
-
-
 def pieces(group, size):
     count = max(1, round(len(group) / size)) if group else 0
     return [group[i * len(group) // count : (i + 1) * len(group) // count] for i in range(count)]
@@ -109,20 +100,18 @@ def main(bold, regular):
     (FONTS / f"seed{CUT}-400.woff2").write_bytes(cut(regular, latin, FOR_LATIN))
     (FONTS / f"seed{CUT}-800.woff2").write_bytes(cut(bold, latin, FOR_LATIN))
 
-    files, rules = [], []
+    files, signs_of = [], []
     # U+0300 to U+036F are marks that stand on another letter, which is in another file.
-    for n, group in enumerate(groups({sign for sign in there - latin if sign >= 0x20 and not 0x300 <= sign < 0x370})):
+    for group in groups({sign for sign in there - latin if sign >= 0x20 and not 0x300 <= sign < 0x370}):
         files.append(cut(bold, group, FOR_JAPANESE))
-        rules.append(
-            f"@font-face{{font-family:Seed;font-weight:800;font-display:swap;src:url(seed{CUT}-800-{n}.woff2);unicode-range:{ranges(group)}}}\n"
-        )
+        signs_of.append("".join(map(chr, sorted(group))))
     # One file with all of them, and how long each one is.
     (FONTS / "japanese.bin").write_bytes(b"".join(files))
     (FONTS / "japanese.txt").write_text(" ".join(str(len(file)) for file in files) + "\n")
-    (FONTS / f"seed{CUT}.css").write_text(
-        "/* The bold weight of LINE Seed JP for Japanese, a few signs to a file. A browser\n"
-        "   fetches only those a title needs. app.css has the Latin ones. Made by\n"
-        "   scripts/fonts.py; don't edit it. */\n" + "".join(rules)
+    (WEB / "signs.js").write_text(
+        "// The signs in each file of the bold weight for Japanese, seed2-800-0.woff2 first, with\n"
+        "// a space between two files. letters.js uses them. Made by scripts/fonts.py; don't edit it.\n"
+        f'export const SIGNS = "{" ".join(signs_of)}";\n'
     )
     print(f"{len(files)} files, {sum(map(len, files)):,} bytes")
 

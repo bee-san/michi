@@ -1,7 +1,8 @@
 // History: a month whose days fill up with the covers of what they read, and next
 // to it the day they chose. Below are its week, its month, and what they went into.
 
-import { addDays, addMonths, button, count, dayLong, dayNumber, dayShort, daysBetween, get, h, icon, length, minutes, monday, monthEnd, monthName, monthStart, num, span, store } from "./kit.js";
+import { asks, historyOf } from "./asks.js";
+import { addDays, addMonths, button, count, dayLong, dayNumber, dayShort, daysBetween, get, h, icon, length, minutes, monday, monthName, monthStart, num, span, store } from "./kit.js";
 import { atGoal, covers, dayBar, done, entryList, facts, hugeTime, longestOf, midTime, pager, shareOf } from "./parts.js";
 import { addTime } from "./dialogs.js";
 
@@ -108,17 +109,8 @@ function summary(kind, sum) {
 export async function view(context) {
   const { params, go } = context;
   const today = store.today.day;
-  const asked = params.get("day");
-  const day = /^\d{4}-\d\d-\d\d$/.test(asked) && asked <= today ? asked : today;
-  // The month that was turned to, or the one of the day.
-  const turned = /^\d{4}-\d\d$/.test(params.get("month")) ? `${params.get("month")}-01` : monthStart(day);
-  const first = turned > today ? monthStart(today) : turned;
-  const [month, answer, week, whole] = await Promise.all([
-    get(`/stats/series?by=day&from=${first}&to=${monthEnd(first)}&titles=50`),
-    get(`/days/${day}`),
-    get(`/stats/summary?range=week&anchor=${day}`),
-    get(`/stats/summary?range=month&anchor=${day}`),
-  ]);
+  const { day, first } = historyOf(params, store.today);
+  const [month, answer, week, whole] = await Promise.all(Object.values(asks("/history", params, store.today)).map(get));
   const past = month.rows.filter((row) => row.from <= today);
   const stop = past.some((row) => row.from === day) ? day : past.at(-1)?.from;
   const turn = (by) => () => go({ month: addMonths(first, by).slice(0, 7) });

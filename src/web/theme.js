@@ -9,6 +9,9 @@
     return look === "light" || look === "dark" ? look : "system";
   };
   let worn;
+  /** The ground of app.css, so that nobody has to ask for it: right after a change of
+   * colours, that would work out the look of the whole page once more. */
+  const OWN = { light: "#e6eaef", dark: "#121418" };
   /** The page of a title wears its cover, and begins with what the last one had. The
    * others have the colours that app.css begins with. */
   const kept = () => location.pathname !== "/" && new URLSearchParams(location.search).has("title") && "michi-colours";
@@ -16,7 +19,7 @@
     const look = chosen();
     root.dataset.theme = look === "system" ? (system.matches ? "dark" : "light") : look;
     // The bar of a phone around the page.
-    document.querySelector("meta[name=theme-color]").content = worn?.[root.dataset.theme].ground ?? getComputedStyle(root).getPropertyValue("--ground");
+    document.querySelector("meta[name=theme-color]").content = worn?.[root.dataset.theme].ground ?? OWN[root.dataset.theme];
   };
   /** The colours from the API, `{ light, dark }`, as the variables of app.css, or
    * null for those that it begins with. */

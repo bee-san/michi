@@ -149,10 +149,19 @@ async fn every_file_of_the_pages_is_served() {
     assert_eq!(get(fresh(), "/assets/nothing.js").await.0, StatusCode::NOT_FOUND);
 }
 
-/// Each file of the font is there under the name that the style sheets have, and is kept.
+/// Each file of the font is there under the name that app.css has or letters.js makes, and
+/// is kept. No sign is in two of them.
 #[tokio::test]
 async fn every_file_of_the_font_is_served() {
-    let japanese = include_str!("../src/web/fonts/seed2.css");
+    let signs = include_str!("../src/web/signs.js").split('"').nth(1).unwrap();
+    let mut all: Vec<char> = signs.chars().filter(|sign| *sign != ' ').collect();
+    let many = all.len();
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!((all.len(), many), (many, 8090));
+    assert!(include_str!("../src/web/letters.js").contains("url(/assets/fonts/seed2-800-${n}.woff2)"));
+    let japanese: String =
+        (0..signs.split(' ').count()).map(|n| format!("url(/assets/fonts/seed2-800-{n}.woff2)")).collect();
     let lengths: Vec<usize> = include_str!("../src/web/fonts/japanese.txt")
         .split_whitespace()
         .map(|length| length.parse().unwrap())
@@ -162,12 +171,11 @@ async fn every_file_of_the_font_is_served() {
         std::fs::metadata("src/web/fonts/japanese.bin").unwrap().len(),
         lengths.iter().sum::<usize>() as u64
     );
-    let sheets = [("", include_str!("../src/web/app.css")), ("/assets/fonts/", japanese)];
     let mut files = 0;
-    for (folder, sheet) in sheets {
+    for sheet in [include_str!("../src/web/app.css"), &japanese] {
         for part in sheet.split("url(").skip(1).filter(|part| part.contains(".woff2)")) {
-            let path = format!("{folder}{}", part.split(')').next().unwrap());
-            let response = answer(fresh(), Request::get(&path)).await;
+            let path = part.split(')').next().unwrap();
+            let response = answer(fresh(), Request::get(path)).await;
             assert_eq!(response.status(), StatusCode::OK, "{path}");
             assert_eq!(response.headers()[header::CONTENT_TYPE], "font/woff2");
             assert!(response.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));

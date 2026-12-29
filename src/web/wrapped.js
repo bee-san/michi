@@ -2,6 +2,7 @@
 // screen, one fact each. They are turned with the arrow keys, a swipe or the two
 // arrows, and each can be saved as a picture. The server writes the words.
 
+import { wrapped } from "./asks.js";
 import { addMonths, button, get, h, icon, iconButton, later, monthName, monthStart, store } from "./kit.js";
 import { inJapanese, note, pager } from "./parts.js";
 import { field, look, ofDays, open, value } from "./dialogs.js";
@@ -36,15 +37,6 @@ const wear = (element, { light, dark }) => {
 };
 
 /* ---------- Which time ---------- */
-
-/** What stands in the address: “2026”, “2026-12”, “all”, or two days. */
-const asked = (time) => {
-  if (time === "all") return "range=all";
-  if (/^\d{4}$/.test(time)) return `range=year&anchor=${time}-01-01`;
-  if (/^\d{4}-\d\d$/.test(time)) return `range=month&anchor=${time}-01`;
-  const [from, to] = time.split("_");
-  return `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to ?? from)}`;
-};
 
 function setAddress(time) {
   const params = new URLSearchParams(location.search);
@@ -111,11 +103,11 @@ function cardOf(card) {
       h("p", { class: "after" }, together(card.after))),
     figure);
   wear(section, dress(card));
-  const draw = () => {
-    const [w, tall] = [figure.clientWidth, figure.clientHeight];
+  const size = () => [figure.clientWidth, figure.clientHeight];
+  const draw = ([w, tall]) => {
     if (w > 0 && tall > 0) figure.replaceChildren(drawn(art(card, w, tall), w, tall, told(card)));
   };
-  return { section, draw };
+  return { section, size, draw };
 }
 
 /** Opens the cards of a time. `opener` has the focus again afterwards. */
@@ -123,7 +115,7 @@ export async function openWrapped(time, opener) {
   if (document.querySelector("dialog.wrapped")) return;
   let answer;
   try {
-    [answer, { art, drawn, paint, together, told }] = await Promise.all([get(`/wrapped?${asked(time)}`), later(() => import("./wrapped-art.js"))]);
+    [answer, { art, drawn, paint, together, told }] = await Promise.all([get(wrapped(time)), later(() => import("./wrapped-art.js"))]);
   } catch (problem) {
     setAddress(null);
     return note(problem.message);
@@ -202,7 +194,9 @@ export async function openWrapped(time, opener) {
   });
   // Everything is drawn for the size it has, so its small text stays readable.
   const resized = new ResizeObserver(() => {
-    for (const { draw } of all) draw();
+    // All sizes are read first, or the browser would lay them all out for each card.
+    const sizes = all.map(({ size }) => size());
+    all.forEach(({ draw }, i) => draw(sizes[i]));
     track.scrollTo({ left: at * track.clientWidth, behavior: "instant" });
   });
   document.body.append(dialog);

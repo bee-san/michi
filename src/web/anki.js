@@ -1,10 +1,11 @@
 // Charts, for Anki: how much was remembered, where the cards stand, how long the
 // reviews took, what comes back, and what became of the cards they mined.
 
+import { unitFor } from "./asks.js";
 import { choices, count, dayNumber, dayShort, daysBetween, get, h, length, monthName, monthShort, num, partsOf, signed, store } from "./kit.js";
 import { bar, facts, huge, inJapanese, swatch, thumb } from "./parts.js";
 import { chart, zoomHelp } from "./chart.js";
-import { NOT_YET, PER, TIME_STEPS, labelSteps, rowsOf, timeAxis, unitFor } from "./charts.js";
+import { NOT_YET, PER, TIME_STEPS, labelSteps, rowsOf, timeAxis } from "./charts.js";
 
 /** How many titles and decks show before the others are folded away. */
 const FEW = 6;
@@ -232,12 +233,11 @@ const oneDay = (answer) => h("section", { class: "panel", id: "anki-day" }, h("h
   answer.retention !== null && ["Remembered", `${answer.retention} of 100`, `${count(answer.due, "card", "cards")} came back`],
   answer.cards_mined > 0 && ["Cards mined", num(answer.cards_mined)]));
 
-export async function ankiCharts(range, from, to, zoom, unzoom, context) {
+export async function ankiCharts(range, from, to, zoom, unzoom, context, asked) {
   const today = store.today.day;
-  from ??= store.today.first_day ?? today;
   const covered = daysBetween(from, to) + 1;
   const by = unitFor(covered);
-  const [answer, next, now] = await Promise.all([get(`/stats/anki?by=${by}&from=${from}&to=${to}`), get("/anki/coming"), get("/anki/cards")]);
+  const [answer, next, now] = await Promise.all([get(asked.answer), get(asked.coming), get(asked.cards)]);
   const rows = rowsOf(answer.rows, by, covered);
   if (!now.cards && !rows.some((row) => row.cards)) {
     return [h("section", { class: "panel" }, h("h2", {}, "No Cards Yet"), h("p", { class: "empty" }, "They are here within 15 minutes after Anki syncs."))];
