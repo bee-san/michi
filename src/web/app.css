@@ -1078,6 +1078,8 @@ dialog.wrapped[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) au
 .track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; }
 .track::-webkit-scrollbar { display: none; }
 .fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(32px, 6vw, 112px); align-items: center; min-width: 0; padding: 8px clamp(16px, 4vw, 56px); overflow: hidden auto; scroll-snap-align: start; scroll-snap-stop: always; color: var(--ink); }
+/* Nobody sees the other cards, so a phone needn't work through them with each turn. */
+.fact { content-visibility: auto; }
 .fact .before, .fact .after { font-size: clamp(1.25rem, 2vw, 1.75rem); line-height: 1.4; text-wrap: balance; }
 .telling { container-type: inline-size; min-width: 0; }
 .fact .big { margin: .08em 0 .2em -.03em; font-weight: 800; line-height: 1.05; letter-spacing: -.035em; overflow-wrap: anywhere; word-break: auto-phrase; text-wrap: balance; }
