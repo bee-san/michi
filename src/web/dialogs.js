@@ -205,6 +205,8 @@ function checkTime() {
 /** Adds time that ends now, or on another day if one is given. */
 export function addTime(reload, day) {
   const minutes = number("minutes", 25);
+  // If the answer gets lost, they press again. With the same key it is added only once.
+  const source_key = crypto.getRandomValues(new Uint32Array(4)).join("-");
   const presets = h("div", { class: "presets", role: "group", "aria-label": "Set the minutes" }, [10, 25, 45, 60].map((n) =>
     h("button", {
       type: "button",
@@ -230,16 +232,21 @@ export function addTime(reload, day) {
     send: async () => {
       const start = value("start");
       const activity = value("activity");
-      const entry = await save("POST", "/entries", {
+      const sent = {
         activity,
         title: value("title"),
         minutes: whole(value("minutes"), 1, 1440),
         characters: value("characters") ? whole(value("characters"), 0, 10000000) : null,
         // The offset of this place on that day.
         start: start ? `${start}:00${offsetText(-new Date(start).getTimezoneOffset())}` : null,
-      });
+      };
+      const entry = await save("POST", "/entries", { ...sent, source_key });
       remember(activity, entry.title);
       await reload();
+      // The first try had arrived, and they have typed something else since.
+      const same = entry.activity_id === activity && entry.title === sent.title && entry.seconds === sent.minutes * 60
+        && entry.characters === (sent.characters ?? 0) && (!start || Date.parse(entry.start) === Date.parse(sent.start));
+      if (!same) note(`It was added the first time already, with ${length(entry.seconds)}.`, { label: "Edit", icon: "pencil", run: () => editEntry(entry, reload) });
     },
   });
 }

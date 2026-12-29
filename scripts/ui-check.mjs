@@ -2810,6 +2810,26 @@ await b.view(1440, 900);
   check((await b.js("window.asked.filter((one) => one.startsWith('POST')).length")) === 1 && added.length === 1, "pressed twice, time is added once", added);
   const [id] = added;
 
+  // What was saved although its answer got lost isn't added once more, and they hear of it if they typed something else since.
+  const lost = "if (options?.method === 'POST') { await ask(path, options); throw new TypeError('the answer is lost'); }";
+  const nines = async () => (await ask("/today")).entries.filter((entry) => entry.seconds === 540 || entry.seconds === 660);
+  for (const [typed, then] of [["9", "9"], ["9", "11"]]) {
+    await b.open(`${site.url}/`);
+    await slowly(lost);
+    await click("#add");
+    await type("#minutes", typed);
+    await click("#dialog-ok");
+    await says("Michi isn’t answering", "#dialog-error");
+    await slowly();
+    await type("#minutes", then);
+    await click("#dialog-ok");
+    await closed();
+    const all = await nines();
+    check(all.length === 1 && all[0].seconds === 540, `an answer that got lost: ${typed} and then ${then} minutes are one entry`, all.map((entry) => entry.seconds));
+    if (then !== typed) await says("It was added the first time already, with 9 min.", "#note");
+    for (const entry of all) await b.js(`window.first("/api/v1/entries/${entry.id}", { method: "DELETE" })`);
+  }
+
   // A dialog that couldn't delete stays, with what is wrong, and works the next time.
   await b.open(`${site.url}/`);
   await slowly(away);
