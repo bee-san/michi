@@ -1,7 +1,7 @@
 // The cover of a title and what is known about it: how both look, and the
 // dialog to choose them. docs/COVERS.md has the rules.
 
-import { button, call, count, get, h, icon, num, plain, store } from "./kit.js";
+import { button, call, change, count, get, h, icon, num, plain, store } from "./kit.js";
 import { facts, inJapanese, note, toneOf } from "./parts.js";
 import { STATUSES, field, open } from "./dialogs.js";
 
@@ -105,7 +105,7 @@ export function about(title, reload) {
 
 /** What was chosen or fixed last can be taken back, also after the page was closed. */
 const undo = (title, reload) => ({ label: "Undo", run: async () => {
-  await call("POST", `/titles/${title.id}/facts/undo`);
+  await change("POST", `/titles/${title.id}/facts/undo`);
   await reload();
 } });
 
@@ -128,7 +128,7 @@ function fixFacts(title, reload) {
   // A line break is written differently in a field.
   const changes = () => Object.fromEntries(inputs.map(([name, , input]) => [name, input.value.trim()]).filter(([name, text]) => text !== was[name].replace(/\r\n?/g, "\n").trim()));
   const save = async (fields, text) => {
-    await call("PATCH", `/titles/${title.id}/facts`, fields);
+    await change("PATCH", `/titles/${title.id}/facts`, fields);
     await reload();
     note(text, undo(title, reload));
   };
@@ -140,10 +140,9 @@ function fixFacts(title, reload) {
       h("p", { class: "sub" }, known.source ? `What you type is shown in place of what ${known.source.name} says. Clear a field to hide it.` : "Fill in what you know. The rest can stay empty."),
       place.japanese, h("div", { class: "pair" }, place.romaji, place.english), h("div", { class: "pair" }, place.type, place.released), place.author, place.description,
     ],
-    extra: (close) => known.own?.length > 0 && button(known.source ? `Use Those of ${known.source.name}` : "Remove All", "undo", async () => {
-      close();
-      await save(Object.fromEntries(known.own.map((name) => [name, null])), known.source ? `The facts are those of ${known.source.name} again.` : "Removed what was filled in.").catch((problem) => note(problem.message));
-    }, { class: "push", id: "facts-reset" }),
+    extra: (run) => known.own?.length > 0 && button(known.source ? `Use Those of ${known.source.name}` : "Remove All", "undo",
+      () => run(() => save(Object.fromEntries(known.own.map((name) => [name, null])), known.source ? `The facts are those of ${known.source.name} again.` : "Removed what was filled in.")),
+      { class: "push", id: "facts-reset" }),
     send: async () => {
       const fields = changes();
       if (Object.keys(fields).length) await save(fields, "Saved the facts.");
@@ -155,14 +154,9 @@ function fixFacts(title, reload) {
 
 const SITES = { jiten: "Jiten: all kinds", vndb: "VNDB: visual novels and games", tvmaze: "TVmaze: shows", openlibrary: "Open Library: books" };
 
-export async function chooseCover(title, reload) {
+export function chooseCover(title, reload) {
   const path = `/titles/${title.id}`;
-  let found;
-  try {
-    ({ suggestions: found } = await get(`${path}/suggestions`));
-  } catch (problem) {
-    return note(problem.message);
-  }
+  let found = [];
   const place = h("div", { class: "found" });
   const tally = h("p", { class: "sub", role: "status", id: "found-tally" });
   let frame;
@@ -183,7 +177,7 @@ export async function chooseCover(title, reload) {
   const choice = ({ source, id, picture, marked, facts: known }) => {
     const lines = [[known.type, known.released?.slice(0, 4)].filter(Boolean).join(", "), known.author, known.japanese !== known.name && known.japanese, lengthOf(known)].filter(Boolean);
     const why = marked === "not rated" ? "Nobody has rated its cover yet." : `Its cover is marked as ${marked}.`;
-    return h("li", {}, h("button", { type: "button", class: "choice", id: `take-${id}`, onclick: () => act(() => call("PUT", `${path}/facts`, { source, id }), `Chose ${known.name}.`) },
+    return h("li", {}, h("button", { type: "button", class: "choice", id: `take-${id}`, onclick: () => act(() => change("PUT", `${path}/facts`, { source, id }), `Chose ${known.name}.`) },
       picture ? h("img", { class: "cover", src: picture, alt: "" }) : h("span", { class: "cover none" }, icon("picture", 24)),
       h("span", { class: "what theirs" }, h("b", inJapanese(known.name), known.name), lines.map((line) => h("span", { class: "sub", ...inJapanese(line) }, line)),
         marked && h("span", { class: "sub" }, why))));
@@ -192,8 +186,21 @@ export async function chooseCover(title, reload) {
     tally.textContent = found.length ? "Which one is it?" : searched ? "Nothing found. Try another name, such as the Japanese one." : "";
     place.replaceChildren(...(found.length ? [h("ul", {}, found.map(choice))] : []));
   };
-  draw(false);
-  const words = h("input", { id: "cover-search", autocomplete: "off", enterkeyhint: "search", maxlength: 200, value: title.title, autofocus: !found.length });
+  /** Those that were found before. They come into the open dialog, unless a search was quicker. */
+  let earlier = title.suggestions > 0;
+  if (earlier) {
+    tally.textContent = "Loading…";
+    // Not the field, or a phone brings its keyboard up.
+    tally.tabIndex = -1;
+    tally.setAttribute("autofocus", "");
+    get(`${path}/suggestions`).then((answer) => {
+      if (!earlier) return;
+      found = answer.suggestions;
+      draw(false);
+      if (document.activeElement === tally) place.querySelector("button")?.focus();
+    }, (problem) => earlier && (tally.textContent = problem.message));
+  }
+  const words = h("input", { id: "cover-search", autocomplete: "off", enterkeyhint: "search", maxlength: 200, value: title.title, autofocus: !earlier });
   const site = h("select", { id: "cover-site" }, Object.entries(SITES).map(([value, name]) => h("option", { value }, name)));
   const upload = h("input", { type: "file", class: "vh", tabindex: -1, "aria-hidden": "true", id: "cover-file", accept: "image/jpeg,image/png,image/webp", onchange: (event) => {
     const [file] = event.target.files;
@@ -201,7 +208,7 @@ export async function chooseCover(title, reload) {
     const body = new FormData();
     body.append("file", file);
     event.target.value = "";
-    act(() => call("PUT", `${path}/cover`, body), "This is the cover now.");
+    act(() => change("PUT", `${path}/cover`, body), "This is the cover now.");
   } });
   frame = open({
     title: "Choose Cover",
@@ -214,11 +221,12 @@ export async function chooseCover(title, reload) {
       h("p", { class: "sub" }, "Only these words are sent to that site. If Jiten finds visual novels, their IDs are sent to VNDB."),
       h("div", { class: "ways", role: "group", "aria-label": "Other ways" }, upload,
         button("Upload Picture", "upload", () => upload.click(), { id: "cover-upload" }),
-        button("No Cover", "close", () => act(() => call("DELETE", `${path}/cover`), "No cover, until you choose one."), { id: "cover-none" }),
-        (found.length > 0 || title.facts) && button("None of These", "none", () => act(() => call("PUT", `${path}/facts`, { source: null }), "Left without facts, and not looked up again."), { id: "facts-none" })),
+        button("No Cover", "close", () => act(() => change("DELETE", `${path}/cover`), "No cover, until you choose one."), { id: "cover-none" }),
+        (earlier || title.facts) && button("None of These", "none", () => act(() => change("PUT", `${path}/facts`, { source: null }), "Left without facts, and not looked up again."), { id: "facts-none" })),
     ],
     check: () => (words.value.trim() ? "" : "Type a name to search for."),
     send: async () => {
+      earlier = false;
       tally.textContent = "Searching…";
       try {
         ({ suggestions: found } = await call("POST", `${path}/suggestions`, { search: words.value.trim(), source: site.value }));

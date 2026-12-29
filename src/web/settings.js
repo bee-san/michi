@@ -2,7 +2,7 @@
 // and how apps and bots call.
 
 import { asks } from "./asks.js";
-import { button, call, choices, count, dayShort, get, h, icon, iconButton, moment, num, store } from "./kit.js";
+import { button, change, choices, count, dayShort, get, h, icon, iconButton, moment, num, store } from "./kit.js";
 import { note, sign, swatch } from "./parts.js";
 import { COLOURS, deleteLines, editActivity, revokeDevice } from "./dialogs.js";
 import { askToMove, place, zoneField } from "./timezone.js";
@@ -10,14 +10,38 @@ import { askToMove, place, zoneField } from "./timezone.js";
 const NAMES = { anki: "Anki", gsm: "GameSentenceMiner", telly: "Telly", lfg: "LearnFromGames", bsm: "Blood Sentence Miner", gromit: "Gromit Reader", tidepool: "Tidepool" };
 const FILES = { gsm: "gsm.db", telly: "telly-log.sqlite", lfg: "its database", bsm: "bsm.db", gromit: "reading-log.sqlite", tidepool: "tidepool.db" };
 
-/** Does something, and says so if it can't. */
-const attempt = async (act, reload) => {
-  try {
-    await act();
-  } catch (problem) {
-    note(problem.message);
-  }
-  await reload();
+/** What is being saved. One change goes out after the other, so that the last one they made
+ * is the one that stays. */
+let saving = Promise.resolve();
+let last;
+/** The last change of each control. */
+const lastOf = new WeakMap();
+
+/** A switch, or a list to choose from, as the server has it. */
+function settle(control) {
+  if (control.localName === "select") for (const option of control.options) option.selected = option.defaultSelected;
+  else control.checked = control.defaultChecked;
+}
+
+/** Does something, and says so if it can't. `control` shows it already, and goes back then. */
+function attempt(act, reload, control) {
+  const mine = (last = {});
+  if (control) lastOf.set(control, mine);
+  return (saving = saving.then(async () => {
+    try {
+      await act();
+    } catch (problem) {
+      if (control && mine === lastOf.get(control)) settle(control);
+      note(problem.message);
+    }
+    if (mine === last) await reload();
+  }));
+}
+
+/** For `onchange`: saves what they chose. `value` reads it from the control. */
+const saves = (path, name, reload, value = (control) => control.checked) => ({ target }) => {
+  const body = { [name]: value(target) };
+  attempt(() => change("PATCH", path, body), reload, target);
 };
 
 const row = (lead, name, lines, ...actions) =>
@@ -38,7 +62,7 @@ const days = (settings, reload) => part("day-start", "Days", null,
       h("select", {
         id: "rollover",
         "aria-describedby": "rollover-hint",
-        onchange: (event) => attempt(() => call("PATCH", "/settings", { rollover_hour: Number(event.target.value) }), reload),
+        onchange: saves("/settings", "rollover_hour", reload, ({ value }) => Number(value)),
       }, Array.from({ length: 24 }, (_, hour) => h("option", { value: hour, selected: hour === settings.rollover_hour }, `${String(hour).padStart(2, "0")}:00`))),
       h("p", { class: "sub", id: "rollover-hint" }, "Time before that belongs to the evening before. A change applies to earlier days too.")),
     zoneField(settings.time_zone, reload)),
@@ -60,10 +84,10 @@ function moved(settings, reload) {
 const covers = (settings, reload) => part("covers", "Covers and Facts", null,
   h("label", { class: "switch" },
     h("span", { class: "what" }, h("b", {}, "Look up new titles"), h("span", { class: "sub" }, "Sends the name of a novel, game, show or book to Jiten and, if that isn’t enough, to VNDB, TVmaze or Open Library. Nothing else from your log goes out.")),
-    h("input", { type: "checkbox", role: "switch", id: "look-up", checked: settings.look_up, onchange: (event) => attempt(() => call("PATCH", "/settings", { look_up: event.target.checked }), reload) })),
+    h("input", { type: "checkbox", role: "switch", id: "look-up", checked: settings.look_up, onchange: saves("/settings", "look_up", reload) })),
   settings.look_up && h("label", { class: "switch" },
     h("span", { class: "what" }, h("b", {}, "Include explicit covers"), h("span", { class: "sub" }, "Also takes covers that are rated sexual or violent, or that nobody has rated.")),
-    h("input", { type: "checkbox", role: "switch", id: "explicit-covers", checked: settings.explicit_covers, onchange: (event) => attempt(() => call("PATCH", "/settings", { explicit_covers: event.target.checked }), reload) })),
+    h("input", { type: "checkbox", role: "switch", id: "explicit-covers", checked: settings.explicit_covers, onchange: saves("/settings", "explicit_covers", reload) })),
   h("p", { class: "sub" }, "When it is off, the covers that are here stay."),
   h("ul", { class: "links", "aria-label": "Sites" }, [["Jiten", "https://jiten.moe"], ["VNDB", "https://vndb.org"], ["TVmaze", "https://www.tvmaze.com"], ["Open Library", "https://openlibrary.org"]].map(([name, url]) =>
     h("li", {}, h("a", { class: "out", href: url, target: "_blank", rel: "noreferrer" }, name)))));
@@ -78,7 +102,7 @@ function lines({ keep, lines, first_day, last_day }, reload) {
     note(`Counting the words in ${count(lines, "line", "lines")} again…`);
     let text;
     try {
-      ({ note: text } = await call("POST", "/lines/recount"));
+      ({ note: text } = await change("POST", "/lines/recount"));
     } catch (problem) {
       text = problem.message;
     }
@@ -89,7 +113,7 @@ function lines({ keep, lines, first_day, last_day }, reload) {
   return part("lines", "Lines You Read", null,
     h("label", { class: "switch" },
       h("span", { class: "what" }, h("b", {}, "Keep the text of lines"), h("span", { class: "sub" }, "Shows a word in the sentences you met it in. Pictures and sound aren’t kept.")),
-      h("input", { type: "checkbox", role: "switch", id: "keep-lines", checked: keep, "aria-describedby": "lines-who", onchange: (event) => attempt(() => call("PATCH", "/settings", { keep_lines: event.target.checked }), reload) })),
+      h("input", { type: "checkbox", role: "switch", id: "keep-lines", checked: keep, "aria-describedby": "lines-who", onchange: saves("/settings", "keep_lines", reload) })),
     h("p", { id: "lines-who" }, "Anyone who can open this Michi can read the lines, and they are in its backups."),
     h("p", { class: "sub", id: "lines-kept" }, lines
       ? [kept, !keep && " New ones aren’t kept any more. These stay until you delete them."]
@@ -103,13 +127,13 @@ function lines({ keep, lines, first_day, last_day }, reload) {
 const achievements = (settings, reload) => part("achievements", "Achievements", null,
   h("label", { class: "switch" },
     h("span", { class: "what" }, h("b", {}, "Show achievements"), h("span", { class: "sub" }, "On Goals, and as a note on Today when you earn one. What you have earned stays while they are hidden.")),
-    h("input", { type: "checkbox", role: "switch", id: "show-earned", checked: settings.achievements, onchange: (event) => attempt(() => call("PATCH", "/settings", { achievements: event.target.checked }), reload) })));
+    h("input", { type: "checkbox", role: "switch", id: "show-earned", checked: settings.achievements, onchange: saves("/settings", "achievements", reload) })));
 
 /* ---------- Activities ---------- */
 
 function activities(reload) {
   const line = (activity) => {
-    const archive = (archived) => attempt(() => call("PATCH", `/activities/${activity.id}`, { archived }), reload);
+    const archive = (archived) => attempt(() => change("PATCH", `/activities/${activity.id}`, { archived }), reload);
     return row(sign(activity), activity.name, [h("span", { class: "sub colour" }, swatch(activity.colour), `${COLOURS[activity.colour]} in charts`)],
       iconButton(`Edit ${activity.name}`, "pencil", () => editActivity(activity, reload), { class: "quiet", id: `activity-${activity.id}` }),
       activity.archived
@@ -148,7 +172,7 @@ function sources(all, reload) {
       note(`Reading ${name}…`);
       let text;
       try {
-        text = `${name}: ${said(await call("POST", `/ingest/${source.source}`, body))}`;
+        text = `${name}: ${said(await change("POST", `/ingest/${source.source}`, body))}`;
       } catch (problem) {
         text = problem.message;
       }
@@ -190,7 +214,7 @@ function decks(all, reload) {
     h("details", { id: "decks" }, h("summary", {}, `${count(all.length, "Deck", "Decks")}${out ? ` (${out} Left Out)` : ""}`),
     h("ul", { class: "settings decks" }, all.map((deck) => h("li", {}, h("label", { class: "switch" },
       h("span", { class: "what" }, h("b", {}, deck.name.replaceAll("::", " › ")), h("span", { class: "sub" }, count(deck.cards, "card", "cards"))),
-      h("input", { type: "checkbox", role: "switch", id: `deck-${deck.id}`, checked: deck.counts, onchange: (event) => attempt(() => call("PATCH", `/anki/decks/${deck.id}`, { counts: event.target.checked }), reload) })))))));
+      h("input", { type: "checkbox", role: "switch", id: `deck-${deck.id}`, checked: deck.counts, onchange: saves(`/anki/decks/${deck.id}`, "counts", reload) })))))));
 }
 
 /** Which field of a note has the word, for the kanji and the words in Charts. */
@@ -200,7 +224,7 @@ function wordFields(all, reload) {
     const id = `word-field-${kind.id}`;
     const says = kind.waits ? "Shows within 15 minutes." : kind.examples.length ? `Such as ${kind.examples.join(", ")}` : kind.field === null ? "Its notes add no words." : "No word was found in this field.";
     return h("li", { class: "word-field" }, h("label", { for: id }, h("b", { class: "theirs" }, kind.name), h("span", { class: "sub" }, count(kind.notes, "note", "notes"))),
-      h("div", {}, h("select", { id, "aria-describedby": `${id}-hint`, onchange: (event) => attempt(() => call("PATCH", `/anki/note-types/${kind.id}`, { field: event.target.value === "" ? null : kind.fields[Number(event.target.value)] }), reload) },
+      h("div", {}, h("select", { id, "aria-describedby": `${id}-hint`, onchange: saves(`/anki/note-types/${kind.id}`, "field", reload, ({ value }) => (value === "" ? null : kind.fields[Number(value)])) },
         h("option", { value: "", selected: kind.field === null }, "No Field"),
         kind.fields.map((name, i) => h("option", { value: String(i), selected: name === kind.field }, name))),
       h("p", { class: "sub", id: `${id}-hint` }, says)));

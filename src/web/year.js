@@ -2,7 +2,7 @@
 // Twelve months on a PC, six on a phone. They are read with the pointer, a
 // finger, the keys or the arrows.
 
-import { months } from "./asks.js";
+import { changed, months, untilOf, yearDays } from "./asks.js";
 import { addDays, addMonths, count, dayLong, h, length, minutes, monthEnd, monthShort, num, store } from "./kit.js";
 import { atGoal, pager } from "./parts.js";
 import { inWords, say, shadeIn, shades, squares, weeksOf } from "./squares.js";
@@ -30,14 +30,22 @@ export function year(rows, { go, until }) {
   // From the whole log, as on Charts, so that a shade means the same on both.
   const steps = store.today.steps ?? FIRST;
   const now = until >= today;
-  const turn = (day) => async () => {
-    await go({ until: day });
+  /** The last day of the months before or after those until `until`. */
+  const earlier = (until) => addDays(yearDays(until)[0], -1);
+  const after = (until) => {
+    const day = monthEnd(addMonths(until, months()));
+    return day >= today ? null : day;
+  };
+  // From the months they turned to last, which may not be drawn yet.
+  const turn = (to) => async () => {
+    const from = untilOf(new URLSearchParams(location.search), store.today);
+    if (to === earlier && yearDays(from)[0] <= (store.today.first_day ?? today)) return;
+    await go({ until: to(from) });
     say(document.getElementById("year-head").textContent);
   };
-  const later = monthEnd(addMonths(until, months()));
   return h("section", { class: "months", id: "year", "aria-labelledby": "year-head" },
     h("div", { class: "mhead" }, h("h2", { id: "year-head" }, now ? `The Last ${months()} Months` : `${monthShort(rows[0].from)} ${rows[0].from.slice(0, 4)} – ${monthShort(until)} ${until.slice(0, 4)}`),
-      pager(`${months()} months`, ["Earlier months", turn(addDays(rows[0].from, -1)), { id: "earlier", disabled: rows[0].from <= (store.today.first_day ?? today) }], ["Later months", turn(later >= today ? null : later), { id: "later", disabled: now }])),
+      pager(`${months()} months`, ["Earlier months", turn(earlier), { id: "earlier", "data-turns": true, "data-to": changed({ until: earlier(until) }), disabled: rows[0].from <= (store.today.first_day ?? today) }], ["Later months", turn(after), { id: "later", "data-turns": true, "data-to": changed({ until: after(until) }), disabled: now }])),
     squares({
       id: "days", name: "Time on each day", rows, key: (row) => row.from, blocks: [weeksOf(rows, { dayOf: (row) => row.from, monthOf: monthShort })],
       help: "Each square is a day, and a stronger colour is more time. Point at a day, tap it, or use the arrow keys, to read it.",

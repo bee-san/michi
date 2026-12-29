@@ -131,7 +131,7 @@ export async function view({ reload, params }) {
   const main = goals.find((goal) => goal.kind === "daily_minutes" && !goal.activity_id);
   const others = goals.filter((goal) => goal !== main);
   const some = rows.some((row) => row.seconds);
-  const recap = recapPanel(recaps, reload);
+  const recap = recapPanel(recaps);
   const wrapped = wrappedPanel();
   // A link to the cards of a time. They open over the page.
   if (params.get("wrapped")) setTimeout(() => openWrapped(params.get("wrapped"), "wrapped-other"));

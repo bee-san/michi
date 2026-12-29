@@ -19,7 +19,7 @@ const COUNTED = {
 };
 
 /** `turn` goes to another year, where the page doesn't do that itself. */
-export function yearOfDays({ year, first_year, last_year, steps, days }, { counting, choose, turn }) {
+export function yearOfDays({ year, first_year, last_year, steps, days }, { counting, choose, turn, leads }) {
   const there = Object.keys(COUNTED).filter((name) => steps[COUNTED[name].key]);
   if (!there.length || !days.length) return null;
   const chosen = there.includes(counting) ? counting : there[0];
@@ -57,8 +57,8 @@ export function yearOfDays({ year, first_year, last_year, steps, days }, { count
     });
   };
   const to = (by) => async () => {
-    await turn(year + by);
-    say(`Every Day of ${year + by}`);
+    await turn(by);
+    say(document.querySelector("#year h2")?.textContent ?? "");
   };
   return chart({
     id: "year",
@@ -67,7 +67,7 @@ export function yearOfDays({ year, first_year, last_year, steps, days }, { count
     rows: days,
     value: of,
     control: [there.length > 1 && choices("count", "What the days show", there.map((name) => [name, COUNTED[name].name]), chosen, choose),
-      turn && first_year < last_year && pager("Year", ["Earlier year", to(-1), { id: "year-before", disabled: year <= first_year }], ["Later year", to(1), { id: "year-after", disabled: year >= last_year }])],
+      turn && first_year < last_year && pager("Year", ["Earlier year", to(-1), { id: "year-before", "data-turns": true, "data-to": leads(-1), disabled: year <= first_year }], ["Later year", to(1), { id: "year-after", "data-turns": true, "data-to": leads(1), disabled: year >= last_year }])],
     picture,
     columns: [
       ["Day", (day) => dayLong(day.day)],

@@ -2,7 +2,7 @@
 // them by kind.
 
 import { asks } from "./asks.js";
-import { button, call, dayShort, get, h, icon, num } from "./kit.js";
+import { button, call, change, dayShort, get, h, icon, num } from "./kit.js";
 import { bar, huge, inJapanese, note } from "./parts.js";
 import { badge } from "./badges.js";
 
@@ -49,7 +49,7 @@ export async function view({ reload }) {
   if (!on) {
     const show = async () => {
       try {
-        await call("PATCH", "/settings", { achievements: true });
+        await change("PATCH", "/settings", { achievements: true });
         await reload();
       } catch (problem) {
         note(problem.message);

@@ -3,7 +3,7 @@
 // page, and each line is the same round amount. So it says something without a
 // known length, too.
 
-import { button, clock, count, dayLong, dayShort, h, length, num, short, store } from "./kit.js";
+import { button, clock, count, dayLong, dayShort, h, length, num, short, soon, store } from "./kit.js";
 import { pager } from "./parts.js";
 
 const HOUR = 3600;
@@ -11,6 +11,9 @@ const HOUR = 3600;
 const TIMES = [0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000].map((hours) => hours * HOUR);
 const CHARACTERS = [2, 3, 4, 5, 6, 7].flatMap((power) => [1, 2, 2.5, 5].map((n) => n * 10 ** power));
 const MOST_LINES = 8;
+/** Rows of the table that are there at once, and that follow at a time. */
+const FIRST_ROWS = 40;
+const MORE_ROWS = 160;
 /** “1.25m”: a stone says exactly where it stands. */
 const stone = (n) => short(n, 2);
 
@@ -103,19 +106,31 @@ export function road(title, sessions, more = 0) {
     document.getElementById("heard").textContent = says(sittings[at]);
   };
 
-  const table = () => h("div", { class: "tablewrap", tabindex: 0, role: "region", "aria-label": "Table: each sitting" },
+  const row = (one) => h("tr", {}, h("th", { scope: "row" }, `${dayShort(one.day)}, ${clock(one.start)}`), h("td", {}, length(one.counted)),
+    inCharacters && h("td", {}, num(one.characters)), h("td", {}, inCharacters ? num(one.to) : length(one.to)));
+  /** Hundreds of rows take a phone a while. After a press, the ones to be seen come first. */
+  const table = (pressed) => {
+    const newest = sittings.toReversed();
+    const body = h("tbody", {}, newest.splice(0, pressed ? FIRST_ROWS : newest.length).map(row));
+    const rest = () => {
+      if (!newest.length || (pressed && !asTable)) return;
+      body.append(...newest.splice(0, MORE_ROWS).map(row));
+      soon(rest);
+    };
+    if (newest.length) soon(rest);
+    return h("div", { class: "tablewrap", tabindex: 0, role: "region", "aria-label": "Table: each sitting" },
     h("table", {}, h("thead", {}, h("tr", {}, ["Day", "Time", inCharacters && "Characters", "In All"].filter(Boolean).map((name) => h("th", { scope: "col" }, name)))),
-      h("tbody", {}, sittings.toReversed().map((one) => h("tr", {}, h("th", { scope: "row" }, `${dayShort(one.day)}, ${clock(one.start)}`), h("td", {}, length(one.counted)),
-        inCharacters && h("td", {}, num(one.characters)), h("td", {}, inCharacters ? num(one.to) : length(one.to)))))));
+      body));
+  };
   const place = h("div", { class: "laid" });
   const flip = h("div", {});
-  const draw = () => {
+  const draw = (pressed) => {
     flip.replaceChildren(button(asTable ? "Show Road" : "Show Table", asTable ? "ruler" : "table", () => {
       asTable = !asTable;
-      draw();
+      draw(true);
       document.getElementById("road-flip").focus();
     }, { id: "road-flip" }));
-    place.replaceChildren(...(asTable ? [table()] : [lay,
+    place.replaceChildren(...(asTable ? [table(pressed)] : [lay,
       h("div", { class: "told" }, pager("Sitting", ["Previous sitting", go(-1), { id: "sitting-before" }], ["Next sitting", go(1), { id: "sitting-after" }]), told)]));
   };
   draw();

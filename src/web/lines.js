@@ -1,6 +1,6 @@
 // The lines they have read, if their text is kept: those of a word, and a search.
 
-import { button, call, count, dayShort, get, h, icon, num, plain, clock } from "./kit.js";
+import { button, call, count, dayShort, get, h, icon, num, plain, pressing, clock } from "./kit.js";
 import { inJapanese } from "./parts.js";
 import { look } from "./dialogs.js";
 
@@ -76,7 +76,7 @@ export async function openWord(id, onproblem) {
 /** A word that opens its lines, or stays a word if it has none. */
 export function wordCell({ id, word, lines }, sub, props = {}, onproblem) {
   const inside = [h("b", { class: "theirs", lang: "ja" }, word), h("span", { class: "sub" }, sub)];
-  return h("li", props, lines ? h("button", { type: "button", class: "met", id: `word-${id}`, onclick: () => openWord(id, onproblem) }, inside) : inside);
+  return h("li", props, lines ? h("button", { type: "button", class: "met", id: `word-${id}`, onclick: pressing(() => openWord(id, onproblem)) }, inside) : inside);
 }
 
 /* ---------- The search ---------- */

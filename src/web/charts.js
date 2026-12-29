@@ -3,7 +3,7 @@
 // Anki is a view of its own (anki.js), and so are the words (words.js) and the
 // kanji (kanji.js).
 
-import { asks, chartsOf, unitFor } from "./asks.js";
+import { asks, changed, chartsOf, unitFor } from "./asks.js";
 import { addDays, addMonths, button, choices, clock, compact, count, dayLong, dayNumber, dayShort, daysBetween, get, h, iconButton, later, length, minutes, monthName, monthShort, num, partsOf, signed, span, store, weekday } from "./kit.js";
 import { atGoal, bar, covers, goalDays, hugeTime, inJapanese, mid, sign, slotOf, swatch, thumb } from "./parts.js";
 import { chart, zoomHelp } from "./chart.js";
@@ -182,6 +182,8 @@ async function manyDays({ range, from, to, year }, zoom, unzoom, { params, go },
   const byTitle = titles.length > 0 && (["titles", "activities"].includes(params.get("of")) ? params.get("of") : usual) === "titles";
   const parts = partsBy(rows, byTitle ? titles : null, titles_in_all - COLOURED);
   const more = byTitle ? titles.slice(COLOURED) : [];
+  // From the year they turned to last, which may not be drawn yet.
+  const yearBy = (by) => chartsOf(new URLSearchParams(location.search), { day: today, first: store.today.first_day }).year + by;
   const { previous } = sum;
   const going = previous?.seconds_at_same_point !== null;
   const before = previous && (going ? previous.seconds_at_same_point : previous.seconds);
@@ -195,14 +197,14 @@ async function manyDays({ range, from, to, year }, zoom, unzoom, { params, go },
       ...shared,
       parts,
       title: `Time per ${PER[by]}`,
-      control: titles.length > 0 && choices("of", "Show the time by", [["titles", "Titles"], ["activities", "Activities"]], byTitle ? "titles" : "activities", (value) => go({ of: value })),
+      control: titles.length > 0 && choices("of", "Show the time by", [["titles", "Titles"], ["activities", "Activities"]], byTitle ? "titles" : "activities", (value) => go({ of: value }), (value) => changed({ of: value })),
       target: (row) => row.target && row.target * 60,
       below: [breakdown(parts), more.length > 0 && h("details", { id: "more-titles" }, h("summary", {}, `${count(titles_in_all - COLOURED, "More Title", "More Titles")}`),
         breakdown(more.map((title) => ({ name: title.title, seconds: title.seconds, lead: () => thumb(title), href: `/shelf?title=${title.id}`, ...inJapanese(title.title) }))),
         titles_in_all > titles.length && h("p", {}, h("a", { class: "out", href: "/shelf?sort=time" }, "All Titles on the Shelf")))].filter(Boolean),
     }),
     (known.length > 0 || rows.some((row) => row.seconds || row.cards || row.characters)) && zoomHelp(),
-    year && yearOfDays(habits.year, { counting: params.get("count"), choose: (count) => go({ count }), turn: range === "all" && ((year) => go({ year: String(year) })) }),
+    year && yearOfDays(habits.year, { counting: params.get("count"), choose: (count) => go({ count }), turn: range === "all" && ((by) => go({ year: String(yearBy(by)) })), leads: (by) => changed({ year: String(year + by) }) }),
     h("div", { class: "beside" },
       plain("characters", "Characters", "characters", "character", "characters", "No characters in this period."),
       plain("cards", "Cards Reviewed", "cards", "card", "cards", "No cards reviewed in this period. Choose another one, or open Anki.")),
@@ -240,21 +242,26 @@ export async function view(context) {
   const unzoom = () => go({ from: null, to: null });
   const zoom = (first, last) => go({ from: first.from, to: last.to });
   const name = periodName(range, from, to);
-  const turn = (by) => go({ day: shift(range, day, by), from: null, to: null });
+  const turned = (from, by) => ({ day: shift(range, from, by), from: null, to: null });
+  // From the day they turned to last, which may not be drawn yet.
+  const turn = (by) => go(turned(chartsOf(new URLSearchParams(location.search), now).day, by));
+  const arrow = (by) => ({ "data-turns": true, "data-to": changed(turned(day, by)) });
+  const views = (value) => ({ show: value !== "study" && value });
+  const ranges = (value) => ({ range: value, from: null, to: null, year: null });
   const content = show === "anki" ? await (await later(() => import("./anki.js"))).ankiCharts(zoomed ? "zoom" : range, from, to, zoom, zoomed ? unzoom : null, context, asked)
     : show === "words" ? await (await later(() => import("./words.js"))).wordCharts(from, to, zoom, zoomed ? unzoom : null, context, asked)
     : show === "kanji" ? await (await later(() => import("./kanji.js"))).kanjiCharts(from, to, zoom, zoomed ? unzoom : null, context, asked)
     : asked.sum ? await manyDays(shown, zoom, zoomed ? unzoom : null, context, asked) : await oneDay(from, asked);
   return [
     h("div", { class: "bar-top" },
-      choices("show", "What", VIEWS, show, (value) => go({ show: value !== "study" && value })),
-      choices("range", "How long", RANGES, range, (value) => go({ range: value, from: null, to: null, year: null })),
+      choices("show", "What", VIEWS, show, (value) => go(views(value)), (value) => changed(views(value))),
+      choices("range", "How long", RANGES, range, (value) => go(ranges(value)), (value) => changed(ranges(value))),
       zoomed
-        ? h("div", { class: "pager" }, h("b", { id: "period" }, span(from, to)), button("Zoom Out", "zoom", unzoom, { id: "zoom-out" }))
+        ? h("div", { class: "pager" }, h("b", { id: "period" }, span(from, to)), button("Zoom Out", "zoom", unzoom, { id: "zoom-out", "data-to": changed({ from: null, to: null }) }))
         : h("div", { class: "pager" },
-          range !== "all" && iconButton(`Earlier ${range}`, "left", () => turn(-1), { id: "earlier" }),
+          range !== "all" && iconButton(`Earlier ${range}`, "left", () => turn(-1), { id: "earlier", ...arrow(-1) }),
           h("b", { id: "period" }, name),
-          range !== "all" && iconButton(`Later ${range}`, "right", () => turn(1), { id: "later", disabled: to >= today }))),
+          range !== "all" && iconButton(`Later ${range}`, "right", () => turn(1), { id: "later", ...arrow(1), disabled: to >= today }))),
     content,
   ];
 }

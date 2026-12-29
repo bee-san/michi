@@ -13,6 +13,11 @@ All pages are in one style: panels on a grey ground, and blue for your time. **T
 - The page may run only its own files (`Content-Security-Policy` in `src/web.rs`). Text from other apps is always set as text, never as HTML.
 - The address has the day, the range and the zoom, so a view can be reloaded or bookmarked: `/history?day=2026-12-09`, `/shelf?sort=time`, `/charts?range=year`.
 - What a page asks for stands in `asks.js`, not in the page. That script is the first to run, so the calls are on their way while the rest loads, all at the same time. It also makes them when a mouse rests on a link or a finger touches the menu. An answer is used once, within five seconds, and any change throws away what was asked for before it.
+- **A press answers at once.** `button()` and `iconButton()` take a function: if it gives back a promise, the button stays pressed until that is done (`aria-busy`), and a second press does nothing. A button of another kind gets the same with `pressing()`. An arrow has `data-turns`: each press counts, also while the last one is on its way, so it counts from the address and not from what is drawn.
+- **A change brings the page's numbers with it.** Save with `change()` and not `call()`, and `reload()` after it asks for nothing (`Michi-Then` in [the API](API.md#a-change-and-what-follows-in-one-call)).
+- **`go()` is for another part of the same page.** It keeps the answers that are the same, for a minute and as long as the window has the focus. Give the button `data-to`, the address it leads to, and it is asked for when a mouse rests on it.
+- **A dialog opens before the server has answered.** What it needs from there comes into the open dialog.
+- **What shows before it is saved goes back if that fails,** with a sentence that says so. Nothing shows a number before the server has said it, and deleting and revoking wait for the answer.
 - Read all sizes before you change anything: a size that is read after a change makes the browser lay out the whole page there and then.
 - Japanese that isn't bold goes in with `plain()`, as the font has only a bold weight for it.
 - Today reads its numbers again every minute, and every page when it is opened again after a minute away. Not while a dialog is open. A part that is still the same stays on the page, and with it the focus, a selection, and where a screen reader is reading. So give everything that can have the focus an `id`.
@@ -388,6 +393,8 @@ $ node scripts/bench.mjs
 ```
 
 It builds the demo and times every page, button, call and tool: on a computer next to the server, 60 ms away with 10 Mbit/s, and as a phone with a processor four times slower. That takes hours, so choose with `--only charts`, `--at pc` or `--part api,tools`. `--log copy.db` works on a copy of a real database. The result is in `target/bench.json`.
+
+With `--check` it times nothing. It presses everything that saves twice, and once while the server is away, with the mouse, a finger and the keys: a change is made once, one that failed says so and leaves the page as it was, and the next try works.
 
 A new page, button, call or tool needs a line in `scripts/bench-list.mjs`: how it is timed, or why it isn't. Without one the script ends with an error, and `--list` shows it right away.
 

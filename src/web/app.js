@@ -1,8 +1,8 @@
 // The frame around the pages: which one is open, the buttons that are always
 // there, and drawing a page again when something has changed.
 
-import { about, ahead, cameAt, remember } from "./asks.js";
-import { Problem, button, get, h, icon, iconButton, later, now, store } from "./kit.js";
+import { about, ahead, cameAt, changed, remember } from "./asks.js";
+import { Problem, button, get, h, icon, iconButton, later, now, pressing, store } from "./kit.js";
 import { alphabet } from "./letters.js";
 import { forgetNews, inJapanese, note } from "./parts.js";
 import { addTime, startTimer, stopTimer } from "./dialogs.js";
@@ -34,8 +34,7 @@ function elapsed() {
 
 function drawActions() {
   const timer = store.today?.timer;
-  const stop = async (event) => {
-    event.currentTarget.disabled = true;
+  const stop = async () => {
     try {
       await stopTimer(reload);
     } catch (problem) {
@@ -45,7 +44,7 @@ function drawActions() {
   };
   const start = () => startTimer(reload);
   const timerButton = timer
-    ? h("button", { type: "button", class: "btn line running", id: "timer", "aria-label": `Stop timer: ${timer.title || timer.activity}`, onclick: stop },
+    ? h("button", { type: "button", class: "btn line running", id: "timer", "aria-label": `Stop timer: ${timer.title || timer.activity}`, onclick: pressing(stop) },
       icon("stop"), h("span", { class: "wide-only" }, "Stop Timer"), h("span", { class: "n", id: "elapsed", "aria-hidden": "true" }, elapsed()))
     : onPhone.matches ? iconButton("Start timer", "play", start, { id: "timer", class: "line" }) : button("Start Timer", "play", start, { id: "timer", class: "line" });
   redraw(document.getElementById("actions"), [
@@ -72,6 +71,8 @@ setInterval(() => {
 /** Replaces what has changed in a place. The rest stays where it is, and with
  * it the focus, a selection, and where a screen reader is reading. */
 function redraw(place, nodes) {
+  // Only what was pressed says that it is at work. The rest of its panel is the same.
+  for (const pressed of place.querySelectorAll("[aria-busy]")) pressed.removeAttribute("aria-busy");
   const focus = place.contains(document.activeElement) ? document.activeElement.id : "";
   const unfolded = [...place.querySelectorAll("details[open][id]")].map((details) => details.id);
   nodes.forEach((node, i) => {
@@ -211,8 +212,9 @@ const gap = () => window.scheduler?.yield?.() ?? new Promise((go) => setTimeout(
 
 /** Reads what the open page needs and draws it. `quiet` leaves the old page up
  * until then, and also if it fails. `timed` is one they didn't ask for: it takes
- * no other note away. Never throws. */
-async function show({ quiet = false, timed = false } = {}) {
+ * no other note away. `same` is another part of what is open, which needs only the
+ * answers that aren't here. Never throws. */
+async function show({ quiet = false, timed = false, same = false } = {}) {
   const mine = ++turn;
   const entry = here();
   if (!entry) {
@@ -237,7 +239,7 @@ async function show({ quiet = false, timed = false } = {}) {
   if (!main.querySelector("h1") && !walled()) main.className = `page-${entry.name.toLowerCase()}`;
   const heading = (name = entry.name) => h("h1", { id: "page-name", tabindex: -1, class: name.length > 24 && "long", ...inJapanese(name) }, name);
   const slow = quiet || setTimeout(waiting, 400);
-  ahead(location.href);
+  ahead(location.href, same);
   try {
     const [answer, { activities }, page] = await Promise.all([get("/today"), get("/activities"), later(entry.script), alphabet()]);
     if (mine !== turn) return;
@@ -256,7 +258,7 @@ async function show({ quiet = false, timed = false } = {}) {
       redraw(main, [heading(title), ...nodes.flat(9).filter(Boolean)]);
       if (said) document.getElementById("heard").textContent = said;
     };
-    const context = { params: new URLSearchParams(location.search), reload, go, draw };
+    const context = { params: new URLSearchParams(location.search), reload, go, mark, draw };
     // A page can have a name of its own, such as that of a title.
     const drawn = await page.view(context);
     if (mine !== turn) return;
@@ -296,12 +298,11 @@ async function show({ quiet = false, timed = false } = {}) {
 const reload = () => show({ quiet: true });
 
 /** Changes what comes after “?” in the address, so that a day or a range can
- * be linked to and survives a reload. */
+ * be linked to and survives a reload. `mark` does only that, for what is drawn already. */
+const mark = (changes) => window.history.replaceState(window.history.state, "", changed(changes));
 function go(changes) {
-  const params = new URLSearchParams(location.search);
-  for (const [name, value] of Object.entries(changes)) value ? params.set(name, value) : params.delete(name);
-  window.history.replaceState(window.history.state, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
-  return reload();
+  mark(changes);
+  return show({ quiet: true, same: true });
 }
 
 /* ---------- Moving between pages ---------- */
@@ -350,19 +351,23 @@ addEventListener("popstate", (event) => {
 
 /* ---------- A link that is about to be pressed ---------- */
 
-const ours = (event) => event.target.closest?.("a[href^='/']");
+/** The address behind it: of a link, or of a button that shows another part of the page. */
+const leadsTo = (event) => {
+  const one = event.target.closest?.("a[href^='/'], [data-to]:not(:disabled)");
+  return one && { one, href: new URL(one.dataset.to ?? one.href, location.href).href };
+};
 let resting = 0;
 // A pointer that only passes by asks for nothing, and neither does one on the page it is on.
 addEventListener("pointerover", (event) => {
-  const link = ours(event);
+  const link = leadsTo(event);
   clearTimeout(resting);
   if (link && event.pointerType === "mouse" && link.href !== location.href && !navigator.connection?.saveData) resting = setTimeout(() => about(link.href), 60);
 });
 // A finger on the menu can only mean one thing. On a cover it can also begin to scroll.
 addEventListener("pointerdown", (event) => {
-  const link = ours(event);
+  const link = leadsTo(event);
   clearTimeout(resting);
-  if (link && !event.button && link.href !== location.href && (event.pointerType === "mouse" || link.closest("header"))) about(link.href);
+  if (link && !event.button && link.href !== location.href && (event.pointerType === "mouse" || link.one.matches("header a, [data-to]:not(.day)"))) about(link.href);
 });
 
 /* ---------- Staying up to date ---------- */

@@ -1,6 +1,6 @@
 // Pieces that more than one page shows.
 
-import { call, clock, count, h, button, icon, iconButton, length, minutes, num, partsOf, dayLong, dayShort, addDays, span, store, svg } from "./kit.js";
+import { call, change, clock, count, h, button, icon, iconButton, length, minutes, num, partsOf, dayLong, dayShort, addDays, span, store, svg } from "./kit.js";
 import { editEntry } from "./dialogs.js";
 import { cover } from "./covers.js";
 import { badge } from "./badges.js";
@@ -25,7 +25,8 @@ export function note(text, action) {
     try {
       await action.run();
     } catch (problem) {
-      note(problem.message);
+      // It stays on offer.
+      note(problem.message, action);
     }
   }, { class: "plain", id: "note-action" });
   place.replaceChildren(h("div", { class: "note" }, h("span", {}, text), act, iconButton("Close", "close", close)));
@@ -158,19 +159,24 @@ export const SOURCES = {
 
 /** Deletes at once and offers Undo, which is kinder than asking first. With the
  * keyboard, the focus goes there and back, since the button that had it is gone. */
-export async function deleteEntry(entry, reload) {
+export const deleteEntry = async (entry, reload) => (await removeEntry(entry, reload))();
+
+/** The same, and gives back what offers Undo, for once the dialog has closed. */
+export async function removeEntry(entry, reload) {
   const byKeys = document.activeElement?.matches(":focus-visible");
-  await call("DELETE", `/entries/${entry.id}`);
+  await change("DELETE", `/entries/${entry.id}`);
   await reload();
-  note(`Deleted ${entry.title || entry.activity}, ${length(entry.seconds)}.`, {
-    label: "Undo",
-    run: async () => {
-      await call("POST", `/entries/${entry.id}/restore`);
-      await reload();
-      if (byKeys) document.getElementById(`edit-${entry.id}`)?.focus();
-    },
-  });
-  if (byKeys) document.getElementById("note-action").focus();
+  return () => {
+    note(`Deleted ${entry.title || entry.activity}, ${length(entry.seconds)}.`, {
+      label: "Undo",
+      run: async () => {
+        await change("POST", `/entries/${entry.id}/restore`);
+        await reload();
+        if (byKeys) document.getElementById(`edit-${entry.id}`)?.focus();
+      },
+    });
+    if (byKeys) document.getElementById("note-action").focus();
+  };
 }
 
 function times({ start, end }) {

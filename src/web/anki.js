@@ -1,7 +1,7 @@
 // Charts, for Anki: how much was remembered, where the cards stand, how long the
 // reviews took, what comes back, and what became of the cards they mined.
 
-import { unitFor } from "./asks.js";
+import { changed, unitFor } from "./asks.js";
 import { choices, count, dayNumber, dayShort, daysBetween, get, h, length, monthName, monthShort, num, partsOf, signed, store } from "./kit.js";
 import { bar, facts, huge, inJapanese, swatch, thumb } from "./parts.js";
 import { chart, zoomHelp } from "./chart.js";
@@ -94,7 +94,7 @@ function stages(rows, shared, { params, go }) {
     title: "Where the Cards Stand",
     figures: last && [[sum(last)]],
     words: all ? "cards in use" : "cards you have started",
-    control: choices("cards", "Which cards", [["started", "Started"], ["all", "All"]], all ? "all" : "started", (value) => go({ cards: value })),
+    control: choices("cards", "Which cards", [["started", "Started"], ["all", "All"]], all ? "all" : "started", (value) => go({ cards: value }), (value) => changed({ cards: value })),
     value: (row) => (row.future || row.mature === null ? null : sum(row)),
     parts: (row) => (row.mature === null ? [] : shown.map(([name, , slot]) => [slot, row[name]])),
     axis: (n) => (n >= 10000 ? `${num(n / 1000)}k` : num(n)),

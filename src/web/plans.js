@@ -1,7 +1,7 @@
 // The parts of Goals that look ahead: goals with an end, where this is heading,
 // and rest days. The server writes the sentences, as everywhere.
 
-import { addDays, addMonths, button, call, count, dayShort, get, h, icon, iconButton, length, minutes, monthEnd, num, partsOf, span, store } from "./kit.js";
+import { addDays, addMonths, button, change as save, count, dayShort, get, h, icon, iconButton, length, minutes, monthEnd, num, partsOf, span, store } from "./kit.js";
 import { bar, done, finder, forgetNews, inJapanese, mid, note, thumb, typeOf } from "./parts.js";
 import { activitySelect, changeTitle, field, jitenFor, number, ofDays, onJiten, open, value, whole } from "./dialogs.js";
 
@@ -45,11 +45,11 @@ function heading(plan, tag = "h3") {
 
 /** Says that a title is finished, on the last day it had. */
 async function finish(plan, reload) {
+  const title = { id: plan.title_id, ...plan.of_title };
   try {
-    const title = await get(`/titles/${plan.title_id}`);
-    await changeTitle(title, { status: "finished", day: title.last_day });
+    await changeTitle(title, { status: "finished", day: "last" });
     await reload();
-    note(`Marked “${title.title}” as finished.`, { label: "Undo", run: async () => {
+    note(`Marked “${plan.title}” as finished.`, { label: "Undo", run: async () => {
       await changeTitle(title, title.status ? { status: title.status, day: title.status_day } : { status: null });
       forgetNews();
       await reload();
@@ -60,7 +60,7 @@ async function finish(plan, reload) {
 }
 const finishButton = (plan, reload, props) => button("Mark as Finished", "check", () => finish(plan, reload), { "aria-label": `Mark as finished: ${plan.title}`, ...props });
 
-function one(plan, reload) {
+function one(plan, reload, plans) {
   const name = `${what(plan)} by ${dayShort(plan.to)}`;
   const of = plan.target && `of ${withUnit(plan, plan.target)}`;
   const { today } = plan;
@@ -76,7 +76,7 @@ function one(plan, reload) {
     plan.heading && h("p", { class: "sub" }, plan.heading.text),
     h("div", { class: "acts" },
       plan.kind === "title" && plan.started && plan.state !== "reached" && finishButton(plan, reload, { class: "plain", id: `finish-${plan.id}` }),
-      button(over ? "Choose New Date" : "Edit", over ? "history" : "pencil", () => edit(plan, reload), { "aria-label": `${over ? "Choose new date" : "Edit goal"}: ${name}`, id: `plan-${plan.id}`, class: "plain" })));
+      button(over ? "Choose New Date" : "Edit", over ? "history" : "pencil", () => edit(plan, reload, plans), { "aria-label": `${over ? "Choose new date" : "Edit goal"}: ${name}`, id: `plan-${plan.id}`, class: "plain" })));
 }
 
 /** What the goals with an end ask for today, on Today. */
@@ -96,9 +96,9 @@ export function partsOfToday(plans, reload) {
 export function plansPanel(plans, reload) {
   const shown = plans.filter((plan) => !isEarlier(plan));
   return h("section", { class: "panel", id: "plans" }, h("h2", {}, "Goals With an End"),
-    shown.length ? h("ul", { class: "goals" }, shown.map((plan) => one(plan, reload)))
+    shown.length ? h("ul", { class: "goals" }, shown.map((plan) => one(plan, reload, plans)))
       : h("p", { class: "about-plans" }, "Something to finish by a day, such as a novel, a show, or a number of hours. What it needs each day is on Today."),
-    h("div", { class: "ways" }, button("Add Goal With an End", "add", () => add(reload), { id: "add-plan" })));
+    h("div", { class: "ways" }, button("Add Goal With an End", "add", () => add(reload, { plans }), { id: "add-plan" })));
 }
 
 const dateField = (id, label, props, hint) => field(label, h("input", { id, type: "date", ...props }), hint);
@@ -175,9 +175,9 @@ const allTitles = async () => {
 };
 
 /** Finds a title by its name: one of the log, or with `fresh` also one to come.
- * `chosen` is called with it, or with nothing. */
-function picker({ titles, plans, fresh, chosen }) {
-  const find = finder(titles.filter((title) => !title.general));
+ * `chosen` is called with it, or with nothing. The titles come once it is open. */
+function picker({ all, plans, fresh, chosen }) {
+  let titles, find;
   const goalOf = (title) => plans.find((plan) => plan.title_id === title.id && plan.to >= store.today.day);
   const why = (title) => (title.status === "finished" || title.status === "dropped" ? `${title.status === "finished" ? "Finished" : "Dropped"} ${dayShort(title.status_day)}`
     : goalOf(title) ? `Has a goal by ${dayShort(goalOf(title).to)}` : "");
@@ -195,10 +195,19 @@ function picker({ titles, plans, fresh, chosen }) {
   };
   const option = (value, disabled, ...inside) => h("label", { class: "option" },
     h("input", { type: "radio", name: "picked", value, id: `pick-${value}`, checked: value === id, disabled, oninput: () => pick(value) }), inside);
-  const row = (title) => option(title.id, Boolean(why(title)), thumb(title),
+  /** Each is made once, and a longer name takes it from here. */
+  const made = new Map();
+  const row = (title) => {
+    if (!made.has(title)) made.set(title, make(title));
+    made.get(title).querySelector("input").checked = title.id === id;
+    return made.get(title);
+  };
+  const make = (title) => option(title.id, Boolean(why(title)), thumb(title),
     h("span", {}, h("b", inJapanese(title.title), title.title), h("span", { class: "sub" }, `${typeOf(title)}, ${length(title.seconds)}`),
       h("span", { class: "sub" }, why(title) || `Last on ${dayShort(title.last_day)}`)));
   function draw() {
+    // Whether a name is a new one shows only once all are here.
+    if (!titles) return;
     const found = find(typed());
     // What can't be chosen comes last, and says why.
     const shown = [...found.filter((title) => !why(title)), ...found.filter(why)].slice(0, 30);
@@ -214,21 +223,26 @@ function picker({ titles, plans, fresh, chosen }) {
     // A longer name is still the same choice: what was typed below it stays.
     if (id !== before || id === "new") pick(id);
   }
-  draw();
+  kindField.hidden = true;
+  list.classList.add("waits");
+  list.append(h("p", { class: "sub" }, "Loading…"));
+  const here = (some) => {
+    titles = some;
+    find = finder(titles.filter((title) => !title.general));
+    list.classList.remove("waits");
+    draw();
+  };
+  all.then(here, (problem) => list.replaceChildren(h("p", { class: "sub", role: "alert" }, problem.message)));
   return [field("Title", search), list, fresh && kindField];
 }
 
-/** `title` is the one it is about, on its own page. */
-export async function add(reload, title) {
+/** `title` is the one it is about, on its own page, and `plans` are those there are. */
+export function add(reload, { title, plans }) {
   const today = store.today.day;
-  let titles, plans;
-  try {
-    [titles, { plans }] = await Promise.all([allTitles(), get("/goals")]);
-  } catch (problem) {
-    return note(problem.message);
-  }
-  const there = title && plans.find((plan) => plan.title_id === title.id && plan.state !== "reached");
-  if (there) return edit(there, reload);
+  if (title?.plan) return edit(title.plan, reload);
+  const all = title ? null : allTitles();
+  // Whoever looks for a title hears of it. Other goals need none.
+  all?.catch(() => {});
   let wanted = title;
   // At “input” and not at “change”: the form checks its fields right after it, and needs the new ones.
   const kinds = h("select", { id: "plan-kind", autofocus: true, oninput: () => change() }, Object.entries(KINDS).map(([kind, { name }]) => h("option", { value: kind }, name)));
@@ -238,7 +252,7 @@ export async function add(reload, title) {
     if (kind === "title") {
       const place = h("div", { class: "target" });
       wanted = null;
-      return own.replaceChildren(...picker({ titles, plans, fresh: true, chosen: (next) => {
+      return own.replaceChildren(...picker({ all, plans, fresh: true, chosen: (next) => {
         // The kind decides what its length can be in, and its name nothing.
         const same = next?.fresh && wanted?.fresh && next.activity_id === wanted.activity_id;
         wanted = next;
@@ -263,7 +277,7 @@ export async function add(reload, title) {
     send: async () => {
       const kind = title ? "title" : kinds.value;
       const day = value("to");
-      await call("POST", "/plans", {
+      await save("POST", "/plans", {
         kind,
         to: value("to"),
         ...(countsFrom(kind) && { from: value("from") }),
@@ -302,27 +316,16 @@ const again = (plan) => ({
   ...(plan.activity_id && { activity: plan.activity_id }),
 });
 
-async function edit(plan, reload) {
+function edit(plan, reload, plans) {
   const { kind } = plan;
   const today = store.today.day;
   // Hours for minutes: a target that isn't whole hours stays unless they type another.
   const before = kind === "minutes" ? Math.round(plan.target / 60) : plan.target;
   const isTitle = kind === "title";
-  let title, other;
-  let elsewhere = [];
-  if (isTitle) {
-    try {
-      if (plan.started) title = await get(`/titles/${plan.title_id}`);
-      else {
-        const [titles, { plans }] = await Promise.all([allTitles(), get("/goals")]);
-        title = { title: plan.title, activity_id: plan.title_activity_id };
-        elsewhere = titles.length > 0 && h("details", { id: "elsewhere" }, h("summary", {}, "Started Under Another Name"),
-          picker({ titles, plans, chosen: (next) => (other = next) }));
-      }
-    } catch (problem) {
-      return note(problem.message);
-    }
-  }
+  const title = isTitle && { title: plan.title, activity_id: plan.title_activity_id, ...plan.of_title };
+  let other;
+  const elsewhere = isTitle && !plan.started && store.today.first_day && h("details", { id: "elsewhere" }, h("summary", {}, "Started Under Another Name"),
+    picker({ all: allTitles(), plans, chosen: (next) => (other = next) }));
   open({
     title: "Edit Goal",
     confirm: "Save Goal",
@@ -333,22 +336,17 @@ async function edit(plan, reload) {
       dateField("to", "Last day", { value: plan.to < today ? monthEnd(addMonths(today, 1)) : plan.to, min: today, autofocus: isTitle }),
       elsewhere,
     ],
-    extra: (close) => button("Delete", "trash", async () => {
-      close();
-      try {
-        await call("DELETE", `/plans/${plan.id}`);
-        await reload();
-        note(`Deleted the goal “${what(plan)}”.`, plan.to >= today && {
-          label: "Undo",
-          run: async () => {
-            await call("POST", "/plans", again(plan));
-            await reload();
-          },
-        });
-      } catch (problem) {
-        note(problem.message);
-      }
-    }, { class: "bad push" }),
+    extra: (run) => button("Delete", "trash", () => run(async () => {
+      await save("DELETE", `/plans/${plan.id}`);
+      await reload();
+      return () => note(`Deleted the goal “${what(plan)}”.`, plan.to >= today && {
+        label: "Undo",
+        run: async () => {
+          await save("POST", "/plans", again(plan));
+          await reload();
+        },
+      });
+    }), { class: "bad push" }),
     check: () => (isTitle ? checkLength() : checkTarget(kind)) || checkDays(),
     send: async () => {
       const changes = {};
@@ -362,7 +360,7 @@ async function edit(plan, reload) {
       if (countsFrom(kind) && value("from") !== plan.from) changes.from = value("from");
       if (value("to") !== plan.to) changes.to = value("to");
       if (!Object.keys(changes).length) return;
-      await call("PATCH", `/plans/${plan.id}`, changes);
+      await save("PATCH", `/plans/${plan.id}`, changes);
       await reload();
     },
   });
@@ -379,7 +377,7 @@ export const headingPanel = (heading) => heading.length > 0 && h("section", { cl
 
 /* ---------- Rest days ---------- */
 
-const restCall = (rest, on) => call("PUT", "/rest-days", { from: rest.from, to: rest.to, ...(on ? { note: rest.note } : { rest: false }) });
+const restCall = (rest, on) => save("PUT", "/rest-days", { from: rest.from, to: rest.to, ...(on ? { note: rest.note } : { rest: false }) });
 /** Older ones are behind one press. */
 const FEW = 4;
 

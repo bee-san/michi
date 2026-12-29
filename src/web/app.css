@@ -113,6 +113,8 @@ p { text-wrap: pretty; }
   .btn.danger:hover:not(:disabled) { background: #7f0f0a; color: #fff; }
 }
 .btn:active:not(:disabled), .icbtn:active:not(:disabled) { transform: scale(.97); }
+/* It stays pressed until what it does is done, and pales if that takes more than a moment. */
+button[aria-busy="true"] { opacity: .6; transform: scale(.97); transition: opacity 0s .1s; cursor: progress; }
 .pager { display: flex; align-items: center; gap: 4px; }
 .pager > span { min-width: 4ch; font-size: .9375rem; text-align: center; white-space: nowrap; }
 select, textarea, input:not([type="radio"], [type="checkbox"]) { min-height: 44px; padding: 0 12px; border: 2px solid var(--quiet); border-radius: var(--round); background: var(--surface); font-size: 1rem; }
@@ -332,6 +334,7 @@ main > h1 { display: flex; flex-direction: column; justify-content: center; min-
 /* Titles to choose from, each with its cover. */
 .finds { max-height: 17rem; padding: 4px; overflow: auto; border: 2px solid var(--track); border-radius: var(--round); }
 .finds > .sub { padding: 8px; }
+.finds.waits { height: 17rem; }
 .option { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 14px; min-height: 44px; padding: 8px; border-radius: 8px; cursor: pointer; }
 .option input { width: 20px; height: 20px; margin: 0; accent-color: var(--fill); }
 .option b { overflow-wrap: anywhere; }
@@ -670,7 +673,7 @@ thead th { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 .found { height: clamp(120px, 100dvh - 400px, 330px); }
 .places { max-height: 100%; overflow: auto; overscroll-behavior: contain; border: 2px solid var(--track); border-radius: var(--round); }
 .places .head { padding: 12px 12px 4px; font-size: .875rem; font-weight: 800; }
-.place { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 12px; cursor: pointer; }
+.place { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 12px; content-visibility: auto; contain-intrinsic-size: auto 52px; cursor: pointer; }
 .place .what { display: grid; min-width: 0; line-height: 1.35; }
 .place .sub { font-size: .875rem; line-height: 1.35; }
 .place .clock { flex: none; font-variant-numeric: tabular-nums; }
@@ -1141,6 +1144,7 @@ dialog.wrapped[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) au
 /* ---------- Movement ---------- */
 @media (prefers-reduced-motion: no-preference) {
   .btn, .icbtn, .nav, .day { transition: background-color .12s, transform .12s cubic-bezier(.23, 1, .32, 1); }
+  button[aria-busy="true"] { transition: opacity .15s .1s, transform .12s cubic-bezier(.23, 1, .32, 1); }
   /* The goal is reached: once, the day fills up and the seal is set. */
   .arrives .parts { animation: fill .9s cubic-bezier(.77, 0, .175, 1) both; }
   /* A card comes up: its picture builds itself, once. */

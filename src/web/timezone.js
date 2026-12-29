@@ -1,10 +1,12 @@
 // The time zone in Settings: its field, and the dialog that finds one by city
 // or country. Which zones there are is in zones.js.
 
-import { call, h, icon, now } from "./kit.js";
+import { change, h, icon, now, soon } from "./kit.js";
 import { field, open } from "./dialogs.js";
 import { COUNTRIES, OLD_NAMES } from "./zones.js";
 
+/** So many are in the list when it opens. */
+const FIRST_ROWS = 30;
 /** Where people live or fly to that gives its name to no time zone. */
 const CITIES = {
   "Africa/Cairo": "Alexandria", "Africa/Casablanca": "Marrakesh, Rabat", "Africa/Johannesburg": "Cape Town, Durban, Pretoria", "Africa/Lagos": "Abuja",
@@ -105,7 +107,7 @@ function effect(from, to) {
 
 const use = (zone) => `Use ${place(zone)} From Now`;
 const move = async (zone, reload) => {
-  await call("PATCH", "/settings", { time_zone: today(zone) });
+  await change("PATCH", "/settings", { time_zone: today(zone) });
   await reload();
 };
 
@@ -173,6 +175,8 @@ function chooseZone(from, reload) {
     return element;
   };
   const group = (id, name, some) => h("div", { role: "group", "aria-labelledby": id }, h("p", { class: "head", id }, name), some.map(row));
+  /** Makes the rows that aren't there yet. The first ones are enough to open with. */
+  let fill = () => {};
 
   function choose(at) {
     document.getElementById(`place-${chosen}`)?.setAttribute("aria-selected", "false");
@@ -193,23 +197,36 @@ function chooseZone(from, reload) {
   function draw() {
     const before = rows[chosen]?.zone;
     rows = [];
+    fill = () => {};
     near.disconnect();
     const text = typed.value.trim();
     if (plain(text)) {
       box.replaceChildren(...search(text).map(row));
     } else {
       const first = [...new Set([from, device, "Asia/Tokyo"].filter(Boolean).map(today))].map(find);
-      box.replaceChildren(group("places-first", "Suggested", first), group("places-all", "All Time Zones", places()));
+      const all = places();
+      // Their numbers go on from one group to the next.
+      const suggested = group("places-first", "Suggested", first);
+      const list = group("places-all", "All Time Zones", all.slice(0, FIRST_ROWS));
+      box.replaceChildren(suggested, list);
+      const mine = (fill = () => {
+        fill = () => {};
+        list.append(...all.slice(FIRST_ROWS).map(row));
+      });
+      // Not if they type meanwhile.
+      soon(() => fill === mine && box.isConnected && fill());
     }
     box.scrollTop = 0;
     box.hidden = !rows.length;
     none.hidden = rows.length > 0;
     none.textContent = rows.length ? "" : `Nothing fits “${text}”. Try the country, or a larger city nearby.`;
+    if (before && !rows.some((one) => one.zone === before)) fill();
     const at = rows.findIndex((one) => one.zone === before);
     choose(at < 0 ? null : at);
   }
 
   function keys(event) {
+    if (event.key.length > 1) fill();
     const last = rows.length - 1;
     const steps = { ArrowDown: () => (chosen === null ? 0 : Math.min(chosen + 1, last)), ArrowUp: () => (chosen === null ? last : Math.max(chosen - 1, 0)) };
     // In the field, these two move between the letters.

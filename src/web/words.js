@@ -2,7 +2,7 @@
 // them are on their cards, and which ones may be worth a card.
 
 import { unitFor } from "./asks.js";
-import { button, call, count, dayShort, daysBetween, get, h, num, store } from "./kit.js";
+import { button, change, count, dayShort, daysBetween, get, h, num, store } from "./kit.js";
 import { bar, huge, inJapanese, mid, note, swatch, thumb } from "./parts.js";
 import { chart, zoomHelp } from "./chart.js";
 import { NOT_YET, PER, labelSteps, rowsOf } from "./charts.js";
@@ -28,7 +28,7 @@ function past({ keeps_lines }, reload) {
     note(`Counting the words in ${chosen.name}. A long history takes a minute…`);
     let text;
     try {
-      const told = await call("POST", "/words", body);
+      const told = await change("POST", "/words", body);
       text = told.problems.length ? `${told.note} ${told.problems[0]}` : told.note;
       await reload();
     } catch (problem) {

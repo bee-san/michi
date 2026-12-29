@@ -1,8 +1,8 @@
 // History: a month whose days fill up with the covers of what they read, and next
 // to it the day they chose. Below are its week, its month, and what they went into.
 
-import { asks, historyOf } from "./asks.js";
-import { addDays, addMonths, button, count, dayLong, dayNumber, dayShort, daysBetween, get, h, icon, length, minutes, monday, monthName, monthStart, num, span, store } from "./kit.js";
+import { asks, changed, historyOf } from "./asks.js";
+import { addDays, addMonths, button, count, dayLong, dayNumber, dayShort, daysBetween, get, h, icon, length, minutes, monday, monthName, monthStart, num, pressing, span, store } from "./kit.js";
 import { atGoal, covers, dayBar, done, entryList, facts, hugeTime, longestOf, midTime, pager, shareOf } from "./parts.js";
 import { addTime } from "./dialogs.js";
 
@@ -46,7 +46,7 @@ function calendar(first, { rows, titles }, chosen, stop, choose) {
         if (day > today) return h("span", { class: "day future" }, h("span", { class: "tile" }), number);
         const title = mainOf(row, titles);
         const says = `${dayLong(day)}: ${row.seconds ? length(row.seconds) : day === today ? "nothing yet" : row.rest_days ? "a rest day" : "a day off"}${title ? `, most of it ${title.title}` : ""}${atGoal(row) ? ", goal reached" : ""}`;
-        return h("button", { type: "button", class: `day ${day === today ? "now" : ""}`, id: `day-${day}`, "data-day": day, "aria-label": says, title: says, "aria-pressed": String(day === chosen), tabindex: day === stop ? 0 : -1, onclick: () => choose(day) },
+        return h("button", { type: "button", class: `day ${day === today ? "now" : ""}`, id: `day-${day}`, "data-day": day, "data-to": changed({ day, month: first.slice(0, 7) }), "aria-label": says, title: says, "aria-pressed": String(day === chosen), tabindex: day === stop ? 0 : -1, onclick: pressing(() => choose(day)) },
           tile(row, title, longest), number);
       })),
   ];
@@ -73,17 +73,22 @@ function legend(rows, titles) {
   return `${level}${titles.some((title) => title.cover) ? ", with the cover of what it had most of" : ""}.${rows.some(atGoal) ? " A tick is a day at goal." : ""}`;
 }
 
+/** The day and the month they turned to last, which may not be drawn yet. */
+const at = () => historyOf(new URLSearchParams(location.search), store.today);
+const earliest = (...days) => days.sort()[0];
+
 function oneDay(day, answer, { go, reload }) {
   const { goal, seconds, activities } = answer;
   const today = store.today.day;
+  const turn = (by) => () => go({ day: earliest(addDays(at().day, by), today), month: null });
   const line = goal?.reached ? done(`Goal of ${minutes(goal.target)} reached`)
     : seconds > 0 && goal && h("p", { class: "say" }, `The goal was ${minutes(goal.target)}.`);
   const numbers = [answer.cards > 0 && ["Cards reviewed", num(answer.cards)], answer.characters > 0 && ["Characters read", num(answer.characters)], answer.cards_mined > 0 && ["Cards mined", num(answer.cards_mined)],
     ...answer.speed.map((kind) => ["Characters an hour", num(kind.speed), kind.activity])].filter(Boolean);
   return h("section", { class: "panel one-day", id: "one-day" },
     h("div", { class: "mhead" }, h("h2", {}, dayLong(day)), pager("Day",
-      ["Day before", () => go({ day: addDays(day, -1), month: null }), { id: "day-before" }],
-      ["Day after", () => go({ day: addDays(day, 1), month: null }), { id: "day-after", disabled: day >= today }])),
+      ["Day before", turn(-1), { id: "day-before", "data-turns": true, "data-to": changed({ day: addDays(day, -1), month: null }) }],
+      ["Day after", turn(1), { id: "day-after", "data-turns": true, "data-to": changed({ day: addDays(day, 1), month: null }), disabled: day >= today }])),
     // A large 0 would say no more than this.
     seconds > 0 ? hugeTime(seconds, length(seconds)) : h("p", { class: "figure small" }, day === today ? "Nothing yet" : answer.rest ? "A rest day" : "A day off"), line,
     activities.length > 0 && dayBar({ activities, seconds, goal }),
@@ -113,7 +118,13 @@ export async function view(context) {
   const [month, answer, week, whole] = await Promise.all(Object.values(asks("/history", params, store.today)).map(get));
   const past = month.rows.filter((row) => row.from <= today);
   const stop = past.some((row) => row.from === day) ? day : past.at(-1)?.from;
-  const turn = (by) => () => go({ month: addMonths(first, by).slice(0, 7) });
+  const turn = (by) => () => go({ month: earliest(addMonths(at().first, by), today).slice(0, 7) });
+  const to = (by) => ({ "data-turns": true, "data-to": changed({ month: addMonths(first, by).slice(0, 7) }) });
+  /** The day is chosen at once, and what it had follows. */
+  const choose = (chosen) => {
+    for (const other of document.querySelectorAll("#days [aria-pressed]")) other.setAttribute("aria-pressed", String(other.dataset.day === chosen));
+    return go({ day: chosen, month: first.slice(0, 7) });
+  };
   const now = first === monthStart(today);
   // So that neither column has a hole in it (app.css).
   const many = answer.entries.length;
@@ -121,9 +132,9 @@ export async function view(context) {
     h("div", { class: `beside month-and-day ${many < 2 ? "few" : many < 5 ? "some" : ""}` },
       h("section", { class: "panel", id: "month-of-days" },
         h("div", { class: "mhead" }, h("h2", {}, monthName(first)), h("div", { class: "ways" },
-          !now && button("This Month", null, () => go({ month: null, day: null }), { id: "this-month", class: "plain" }),
-          pager("Month", ["Earlier month", turn(-1), { id: "earlier-months" }], ["Later month", turn(1), { id: "later-months", disabled: now }]))),
-        calendar(first, month, day, stop, (chosen) => go({ day: chosen, month: first.slice(0, 7) })),
+          !now && button("This Month", null, () => go({ month: null, day: null }), { id: "this-month", class: "plain", "data-to": changed({ month: null, day: null }) }),
+          pager("Month", ["Earlier month", turn(-1), { id: "earlier-months", ...to(-1) }], ["Later month", turn(1), { id: "later-months", ...to(1), disabled: now }]))),
+        calendar(first, month, day, stop, choose),
         past.length > 0 && h("p", { class: "sub" }, legend(past, month.titles))),
       oneDay(day, answer, context),
       // Nothing in either, nor before: rows of zeros would say nothing.

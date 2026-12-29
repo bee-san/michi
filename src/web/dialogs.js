@@ -1,8 +1,8 @@
 // Everything that needs typing happens in a dialog: time, the timer, goals and
 // activities. Each one checks while they type, and says what to change.
 
-import { button, call, count, dayShort, h, icon, iconButton, length, memory, now, num, store } from "./kit.js";
-import { deleteEntry, forgetNews, note } from "./parts.js";
+import { button, call, change as save, count, dayShort, get, h, icon, iconButton, length, memory, now, num, store } from "./kit.js";
+import { forgetNews, note, removeEntry } from "./parts.js";
 
 /* ---------- The frame ---------- */
 
@@ -14,16 +14,20 @@ const unfinished = (field) => Number(field.value.slice(0, 4)) < 1000;
 
 /** Opens a dialog. `check` gives what is wrong now, or nothing. `send` does
  * the work; if the server refuses, its sentence is shown and nothing is lost.
- * If it gives false, the dialog stays. */
+ * If it gives false, the dialog stays. `extra(run)` makes one more button, for which `run`
+ * does another piece of work in the same way. What that gives back is done once the
+ * dialog has closed. */
 export function open({ title, fields, confirm, cancel = "Cancel", danger, wide, check = () => "", send, extra }) {
   const before = document.activeElement?.id;
   const error = h("p", { class: "err", id: "dialog-error", role: "alert" });
   const ok = h("button", { type: "submit", class: `btn ${danger ? "danger" : "primary"}`, id: "dialog-ok" }, confirm);
   let ready = true;
+  /** Set while it is being saved. Whatever they press or type then, it isn't sent twice. */
+  let sending = false;
   const say = (message) => {
     // Written only if it changed, or a screen reader says it at each key.
     if (error.textContent !== message) error.textContent = message;
-    ok.disabled = Boolean(message) || !ready;
+    ok.disabled = sending || Boolean(message) || !ready;
   };
   const wrong = () => {
     const found = check();
@@ -43,6 +47,28 @@ export function open({ title, fields, confirm, cancel = "Cancel", danger, wide, 
       pause = setTimeout(() => say(text), 700);
     } else say(text);
   };
+  const run = async (work) => {
+    if (sending) return;
+    clearTimeout(pause);
+    sending = ok.disabled = true;
+    let problem;
+    try {
+      const then = await work();
+      if (then !== false) {
+        dialog.close();
+        if (typeof then === "function") then();
+        return;
+      }
+    } catch (mistake) {
+      problem = mistake;
+    }
+    sending = false;
+    // They have closed it, and it wasn't saved after all.
+    if (problem && !dialog.isConnected) return note(problem.message);
+    say(problem?.message ?? "");
+    // It may work the next time, unlike a value that is wrong.
+    ok.disabled = false;
+  };
   const form = h("form", {
     method: "dialog",
     novalidate: true,
@@ -52,22 +78,14 @@ export function open({ title, fields, confirm, cancel = "Cancel", danger, wide, 
     },
     onsubmit: async (event) => {
       event.preventDefault();
+      if (sending) return;
       clearTimeout(pause);
       say(wrong().text);
-      if (ok.disabled) return;
-      ok.disabled = true;
-      try {
-        if ((await send()) !== false) dialog.close();
-        else ok.disabled = false;
-      } catch (problem) {
-        say(problem.message);
-        // It may work the next time, unlike a value that is wrong.
-        ok.disabled = false;
-      }
+      if (!ok.disabled) await run(send);
     },
   },
   h("h2", { id: "dialog-title" }, title), fields, error,
-  h("div", { class: "row" }, extra?.(() => dialog.close()), h("div", { class: "ends" }, h("button", { type: "button", class: "btn", onclick: () => dialog.close() }, cancel), ok)));
+  h("div", { class: "row" }, extra?.(run), h("div", { class: "ends" }, h("button", { type: "button", class: "btn", onclick: () => dialog.close() }, cancel), ok)));
   form.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (!isDay(target)) return;
     left.add(target);
@@ -212,7 +230,7 @@ export function addTime(reload, day) {
     send: async () => {
       const start = value("start");
       const activity = value("activity");
-      const entry = await call("POST", "/entries", {
+      const entry = await save("POST", "/entries", {
         activity,
         title: value("title"),
         minutes: whole(value("minutes"), 1, 1440),
@@ -250,10 +268,7 @@ export function editEntry(entry, reload) {
       !running && field("Minutes", number("minutes", minutes, { oninput: lengthened })),
       field("Characters read", number("characters", entry.characters)),
     ],
-    extra: (close) => button("Delete", "trash", async () => {
-      close();
-      await deleteEntry(entry, reload).catch((problem) => note(problem.message));
-    }, { class: "bad push" }),
+    extra: (run) => button("Delete", "trash", () => run(() => removeEntry(entry, reload)), { class: "bad push" }),
     check: () => (value("start") ? checkTime() : ofDays("The start isn’t complete. Fill in the day and the time.", "start")),
     send: async () => {
       const changes = {};
@@ -266,7 +281,7 @@ export function editEntry(entry, reload) {
       if (moved) changes.start = `${value("start")}:00${entry.start.slice(19)}`;
       if (!running && (moved || value("minutes") !== minutes)) changes.minutes = whole(value("minutes"), 1, 1440);
       if (Object.keys(changes).length) {
-        await call("PATCH", `/entries/${entry.id}`, changes);
+        await save("PATCH", `/entries/${entry.id}`, changes);
         await reload();
       }
     },
@@ -282,7 +297,7 @@ export function startTimer(reload) {
     fields: [field("Activity", activitySelect(usualActivity())), titleField("")],
     send: async () => {
       const activity = value("activity");
-      const entry = await call("POST", "/timer/start", { activity, title: value("title") });
+      const entry = await save("POST", "/timer/start", { activity, title: value("title") });
       remember(activity, entry.title);
       await reload();
     },
@@ -290,7 +305,7 @@ export function startTimer(reload) {
 }
 
 export async function stopTimer(reload) {
-  const entry = await call("POST", "/timer/stop");
+  const entry = await save("POST", "/timer/stop");
   await reload();
   // The one success message: the timer may have been started on another page,
   // hours ago, and this is the moment to correct it.
@@ -335,7 +350,7 @@ const STREAK = "The streak counts the days that reach this goal.";
 const FROM_TODAY = "The new goal starts today. Earlier days keep the goal they had.";
 
 export function editGoal(goal, reload) {
-  const set = (target) => call("PUT", "/goals", { goals: [{ kind: goal.kind, activity: goal.activity_id, target }] });
+  const set = (target) => save("PUT", "/goals", { goals: [{ kind: goal.kind, activity: goal.activity_id, target }] });
   open({
     title: "Edit Goal",
     confirm: "Save Goal",
@@ -344,22 +359,11 @@ export function editGoal(goal, reload) {
       targetFields(goal.kind, goal.target),
       h("p", { class: "sub" }, goal.kind === "daily_minutes" && !goal.activity ? `${STREAK} ${FROM_TODAY}` : FROM_TODAY),
     ],
-    extra: (close) => button("End Goal", "close", async () => {
-      close();
-      try {
-        await set(null);
-        await reload();
-        note(`Ended the goal “${goalName(goal)}”.`, {
-          label: "Undo",
-          run: async () => {
-            await set(goal.target);
-            await reload();
-          },
-        });
-      } catch (problem) {
-        note(problem.message);
-      }
-    }, { class: "push" }),
+    extra: (run) => button("End Goal", "close", () => run(async () => {
+      await set(null);
+      await reload();
+      return () => undoable(`Ended the goal “${goalName(goal)}”.`, () => set(goal.target), reload);
+    }), { class: "push" }),
     check: () => checkTarget(goal.kind),
     send: async () => {
       await set(readTarget(goal.kind));
@@ -391,7 +395,7 @@ export function addGoal(goals, reload, kind = "daily_minutes") {
     fields: [field("Goal", kinds), forWhat, target],
     check: () => (taken(kinds.value, activity.value) ? "This goal is there already. Choose another one, or edit it on the page." : checkTarget(kinds.value)),
     send: async () => {
-      await call("PUT", "/goals", { goals: [{ kind: kinds.value, activity: activity.value || null, target: readTarget(kinds.value) }] });
+      await save("PUT", "/goals", { goals: [{ kind: kinds.value, activity: activity.value || null, target: readTarget(kinds.value) }] });
       await reload();
     },
   });
@@ -402,7 +406,7 @@ export function addGoal(goals, reload, kind = "daily_minutes") {
 export const STATUSES = { reading: "In progress", finished: "Finished", paused: "Paused", dropped: "Dropped" };
 export const statusName = (title) => STATUSES[title.status];
 
-export const changeTitle = (title, changes) => call("PATCH", `/titles/${title.id}`, changes);
+export const changeTitle = (title, changes) => save("PATCH", `/titles/${title.id}`, changes);
 
 export function setStatus(title, reload) {
   const today = store.today.day;
@@ -451,10 +455,10 @@ export function setLength(title, reload) {
       counted && h("p", { class: "sub", id: "counted" }, counted),
       source?.id !== "jiten" && onJiten(title.title),
     ],
-    extra: (close) => own !== null && button("Remove", "close", async () => {
-      close();
-      await changeTitle(title, { length: null }).then(reload).catch((problem) => note(problem.message));
-    }, { class: "push" }),
+    extra: (run) => own !== null && button("Remove", "close", () => run(async () => {
+      await changeTitle(title, { length: null });
+      await reload();
+    }), { class: "push" }),
     check: () => (read() === null ? "The length needs to be a whole number from 1 to 100,000,000." : ""),
     send: async () => {
       await changeTitle(title, { length: read() });
@@ -463,8 +467,8 @@ export function setLength(title, reload) {
   });
 }
 
-const join = (title, other) => call("POST", `/titles/${title.id}/join`, { title: other.id });
-const split = (name) => call("POST", `/titles/${name.id}/split`);
+const join = (title, other) => save("POST", `/titles/${title.id}/join`, { title: other.id });
+const split = (name) => save("POST", `/titles/${name.id}/split`);
 
 /** Says what was done, and offers the opposite. */
 function undoable(text, undo, reload) {
@@ -474,11 +478,19 @@ function undoable(text, undo, reload) {
   } });
 }
 
-export function joinTitle(title, others, reload) {
-  const byName = others.toSorted((a, b) => a.title.localeCompare(b.title, "ja"));
-  const which = h("select", { id: "other", autofocus: true }, h("option", { value: "" }, others.length ? "Choose a title" : "There is no other title"),
-    byName.map((other) => h("option", { value: other.id }, `${other.title} (${other.activity}, ${dayShort(other.last_day)})`)));
-  open({
+export function joinTitle(title, reload) {
+  const which = h("select", { id: "other", autofocus: true }, h("option", { value: "" }, "Loading…"));
+  // The others come into the open dialog.
+  let others = [];
+  get("/titles").then(({ titles, only_cards }) => {
+    others = [...titles, ...only_cards].filter((other) => other.id !== title.id).sort((a, b) => a.title.localeCompare(b.title, "ja"));
+    which.replaceChildren(h("option", { value: "" }, others.length ? "Choose a title" : "There is no other title"),
+      ...others.map((other) => h("option", { value: other.id }, `${other.title} (${other.activity}, ${dayShort(other.last_day)})`)));
+  }, (problem) => {
+    which.replaceChildren(h("option", { value: "" }, "No titles came"));
+    frame.say(problem.message);
+  });
+  const frame = open({
     title: "Join Titles",
     confirm: "Join",
     fields: [field("The same title under another name", which),
@@ -519,7 +531,7 @@ export function editActivity(activity, reload) {
     check: () => (value("name") ? "" : "The activity needs a name, such as “Podcasts”."),
     send: async () => {
       const body = { name: value("name"), colour: Number(document.querySelector("input[name=colour]:checked").value) };
-      await (activity ? call("PATCH", `/activities/${activity.id}`, body) : call("POST", "/activities", body));
+      await (activity ? save("PATCH", `/activities/${activity.id}`, body) : save("POST", "/activities", body));
       await reload();
     },
   });
@@ -533,7 +545,7 @@ export function deleteLines(lines, reload) {
     danger: true,
     fields: h("p", {}, `The text of ${count(lines, "line", "lines")} goes. How often you met each word stays. This can’t be undone, and backups made before still have the text.`),
     send: async () => {
-      const { note: text } = await call("DELETE", "/lines");
+      const { note: text } = await save("DELETE", "/lines");
       await reload();
       note(text);
     },
@@ -548,7 +560,7 @@ export function revokeDevice(device, reload) {
     danger: true,
     fields: h("p", {}, `The token of “${device.name}” stops working. What was sent with it stays. This can’t be undone. Apps that send without a token aren’t stopped by it.`),
     send: async () => {
-      await call("POST", `/devices/${device.id}/revoke`);
+      await save("POST", `/devices/${device.id}/revoke`);
       await reload();
     },
   });

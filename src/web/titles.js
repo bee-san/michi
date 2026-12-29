@@ -1,7 +1,7 @@
 // The page of one title: it wears its own cover, and shows how far they are on its
 // road, its numbers, what it is about, and its history. The shelf leads to it.
 
-import { MOST_SESSIONS, titleOf } from "./asks.js";
+import { MOST_SESSIONS, changed, titleOf } from "./asks.js";
 import { button, count, dayLong, dayShort, daysBetween, get, h, icon, length, num, partsOf, span, store } from "./kit.js";
 import { SOURCES, facts, inJapanese, newMilestones, note, sessionList } from "./parts.js";
 import { joinTitle, setLength, setStatus, splitTitle, statusName } from "./dialogs.js";
@@ -40,7 +40,7 @@ function standing(title, reload) {
     left && title.length_source && h("p", { class: "sub", id: "length-source" }, `The length is from ${title.length_source.name}.`),
     read && !over && !left && h("p", { class: "sub" }, "Type in how many characters it has, and see how much is left at your own speed."),
     h("div", { class: "ways" }, button("Set Status", "goals", () => setStatus(title, reload), { id: "set-status" }),
-      !over && !title.general && button("Set Finish Date", "history", () => finishBy(reload, title), { id: "set-finish" }),
+      !over && !title.general && button("Set Finish Date", "history", () => finishBy(reload, { title }), { id: "set-finish" }),
       read && !over && button("Set Length", "ruler", () => setLength(title, reload), { id: "set-length" })));
 }
 
@@ -104,21 +104,38 @@ function names(title, reload) {
   return h("details", { class: "panel", id: "names" }, h("summary", {}, others.length ? `Names (${num(title.names.length)})` : "Names"),
     h("ul", { class: "plain-list names" }, title.names.map(item)),
     h("p", { class: "sub" }, "If it is also here under another name or from another app, join them to one title. You can split them again."),
-    h("div", { class: "after" }, button("Join", "join", async () => {
-      try {
-        const { titles, only_cards } = await get("/titles");
-        joinTitle(title, [...titles, ...only_cards].filter((other) => other.id !== title.id), reload);
-      } catch (problem) {
-        note(problem.message);
-      }
-    }, { id: "join" })));
+    h("div", { class: "after" }, button("Join", "join", () => joinTitle(title, reload), { id: "join" })));
 }
 
-export async function titleView({ params, go, reload }) {
+/** The sessions, and a button that puts the next ones below them. */
+function sittings(title, some, { zoomed, many }, { mark, reload }) {
+  const { sessions_in_all: all } = some;
+  const shown = some.sessions.slice(0, many);
+  const had = new Set(shown.map(({ id }) => id));
+  const list = sessionList(shown, title.title, reload);
+  const add = async (event) => {
+    const pressed = event.currentTarget;
+    many = Math.min(many + 100, MOST_SESSIONS);
+    try {
+      const { listed } = titleOf(new URL(changed({ sessions: many }), location.href).searchParams);
+      const next = (await get(listed)).sessions.filter(({ id }) => !had.has(id));
+      for (const { id } of next) had.add(id);
+      list.append(...sessionList(next, title.title, reload).children);
+      mark({ sessions: many });
+      if (had.size >= Math.min(all, MOST_SESSIONS)) pressed.remove();
+    } catch (problem) {
+      many -= 100;
+      note(problem.message);
+    }
+  };
+  return h("section", { class: "panel" }, h("h2", {}, "Sessions", h("span", { class: "sub" }, ` ${num(all)}${zoomed ? " in these days" : ""}`)),
+    shown.length ? list : h("p", { class: "empty" }, "None in these days."),
+    shown.length < Math.min(all, MOST_SESSIONS) && button("Show More", "add", add, { id: "more-sessions" }));
+}
+
+export async function titleView({ params, go, mark, reload }) {
   const { zoomed, many, ...asked } = titleOf(params);
   const [title, whole, some] = await Promise.all([get(asked.title), get(asked.whole), asked.some && get(asked.some)]);
-  const { sessions, sessions_in_all } = some || whole;
-  const shown = sessions.slice(0, many);
   // One day has nothing to compare.
   const charts = title.days > 1 && overDays(title, { go, zoomed });
   return {
@@ -136,9 +153,7 @@ export async function titleView({ params, go, reload }) {
       totals(title),
       charts,
       charts && zoomHelp(),
-      h("section", { class: "panel" }, h("h2", {}, "Sessions", h("span", { class: "sub" }, ` ${num(sessions_in_all)}${zoomed ? " in these days" : ""}`)),
-        shown.length ? sessionList(shown, title.title, reload) : h("p", { class: "empty" }, "None in these days."),
-        shown.length < Math.min(sessions_in_all, MOST_SESSIONS) && button("Show More", "add", () => go({ sessions: Math.min(many + 100, MOST_SESSIONS) }), { id: "more-sessions" })),
+      sittings(title, some || whole, { zoomed, many }, { mark, reload }),
       names(title, reload),
     ],
   };

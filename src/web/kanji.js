@@ -1,8 +1,8 @@
 // Charts, for kanji: how many of the jōyō kanji they know, every kanji by how
 // well they know it, and those they have read that are on no card.
 
-import { unitFor } from "./asks.js";
-import { choices, count, dayShort, daysBetween, get, h, icon, num, plain, signed, store } from "./kit.js";
+import { changed, unitFor } from "./asks.js";
+import { choices, count, dayShort, daysBetween, get, h, icon, num, plain, pressing, signed, store } from "./kit.js";
 import { huge, inJapanese, note } from "./parts.js";
 import { look } from "./dialogs.js";
 import { chart, zoomHelp } from "./chart.js";
@@ -42,13 +42,18 @@ function wordList(words) {
   return [list(words.slice(0, FEW_WORDS)), more.length > 0 && h("details", {}, h("summary", {}, `${num(more.length)} More`), list(more))];
 }
 
+/** Goes up with each kanji they open. */
+let opening = 0;
 async function open(kanji) {
+  const mine = ++opening;
   let answer;
   try {
     answer = await get(`/kanji/${encodeURIComponent(kanji)}`);
   } catch (problem) {
     return note(problem.message);
   }
+  // They pressed another one meanwhile, or this one twice.
+  if (mine !== opening) return;
   const { words, words_in_all, read } = answer;
   const lists = [answer.grade && (answer.grade.startsWith("Grade") ? `School ${answer.grade.toLowerCase()}` : answer.grade), answer.jlpt && `JLPT ${answer.jlpt}`, answer.common && `number ${num(answer.common)} by how common it is`].filter(Boolean).join(", ");
   look({
@@ -165,6 +170,8 @@ const share = (group) => h("span", { class: "parts-of", "aria-hidden": "true" },
   return n > 0 && h("i", { class: name, style: { "flex-grow": String(n) } });
 }), h("i", { class: "left", style: { "flex-grow": String([...group.levels.new, ...group.levels.not_in_anki].length) } }));
 
+const grouped = (by) => ({ by: by === "grade" ? null : by });
+
 function grid(answer, { go }) {
   const { groups, by } = answer;
   // On a phone only the first group with something left to learn is open.
@@ -185,7 +192,7 @@ function grid(answer, { go }) {
   const total = (key) => groups.reduce((sum, group) => sum + [...group.levels[key]].length, 0);
   return h("section", { class: "panel", id: "kanji" },
     h("div", { class: "chart-head" }, h("div", {}, h("h2", {}, "Every Kanji"), h("p", { class: "sub" }, "Press one to see your words with it. Known well means that its card comes back after 3 weeks or more.")),
-      choices("by", "Group by", BY, by, (value) => go({ by: value === "grade" ? null : value }))),
+      choices("by", "Group by", BY, by, (value) => go(grouped(value)), (value) => changed(grouped(value)))),
     h("ul", { class: "shades kanji-key" }, LEVELS.filter(([key]) => total(key) > 0).map(([key, , name]) => h("li", {}, swatch(key), name, " ", h("b", {}, num(total(key)))))),
     groups.map(part),
     h("div", { class: "credit" }, h("p", { class: "sub" }, CREDITS[by][0]),
@@ -203,7 +210,7 @@ function missing({ read, in_anki }) {
   }
   if (!in_anki) return null;
   if (!not_in_anki.length) return panel(h("p", {}, `Every kanji you have read 3 times or more since ${dayShort(first_day)} is on a card.`));
-  const cell = ({ kanji, times, titles }) => h("li", {}, h("button", { type: "button", class: "met", id: `met-${kanji}`, title: titles.join(", "), onclick: () => open(kanji) },
+  const cell = ({ kanji, times, titles }) => h("li", {}, h("button", { type: "button", class: "met", id: `met-${kanji}`, title: titles.join(", "), onclick: pressing(() => open(kanji)) },
     h("span", { class: "sign-of", lang: "ja" }, plain(kanji)), h("span", { class: "sub" }, `${count(times, "time", "times")} in ${count(titles.length, "title", "titles")}`)));
   const list = (some) => h("ul", { class: "met-list" }, some.map(cell));
   const more = not_in_anki.slice(FEW_READ);

@@ -3,7 +3,7 @@
 // arrows, and each can be saved as a picture. The server writes the words.
 
 import { wrapped } from "./asks.js";
-import { addMonths, button, get, h, icon, iconButton, later, monthName, monthStart, store } from "./kit.js";
+import { addMonths, button, get, h, icon, iconButton, later, monthName, monthStart, pressing, store } from "./kit.js";
 import { inJapanese, note, pager } from "./parts.js";
 import { field, look, ofDays, open, value } from "./dialogs.js";
 
@@ -110,12 +110,13 @@ function cardOf(card) {
   return { section, size, draw };
 }
 
-/** Opens the cards of a time. `opener` has the focus again afterwards. */
-export async function openWrapped(time, opener) {
+/** Opens the cards of a time. `opener` has the focus again afterwards. `ready` is the
+ * answer, if it is here already. */
+export async function openWrapped(time, opener, ready) {
   if (document.querySelector("dialog.wrapped")) return;
   let answer;
   try {
-    [answer, { art, drawn, paint, together, told }] = await Promise.all([get(wrapped(time)), later(() => import("./wrapped-art.js"))]);
+    [answer, { art, drawn, paint, together, told }] = await Promise.all([ready ?? get(wrapped(time)), later(() => import("./wrapped-art.js"))]);
   } catch (problem) {
     setAddress(null);
     return note(problem.message);
@@ -136,7 +137,24 @@ export async function openWrapped(time, opener) {
   let at = 0;
   /** While the cards glide to the one that was asked for, they pass others. */
   let gliding = 0;
+  /** The size of each picture, and the cards that have one. */
+  let sizes = [];
+  const have = new Set();
+  const paintCard = (i) => {
+    if (!sizes[i] || have.has(i)) return;
+    have.add(i);
+    all[i].draw(sizes[i]);
+  };
+  /** The others, one at a time, while nothing else is to be done. */
+  const soon = () => (window.requestIdleCallback ?? setTimeout)(() => {
+    const next = all.findIndex((_, i) => !have.has(i));
+    if (next < 0 || !dialog.isConnected) return;
+    paintCard(next);
+    soon();
+  });
   const show = (next) => {
+    // Those that glide by, and one more for a finger that is quicker.
+    for (let i = Math.min(at, next); i <= Math.min(Math.max(at, next) + 1, all.length - 1); i++) paintCard(i);
     at = next;
     wear(dialog, dress(cards[at]));
     all.forEach(({ section }, i) => {
@@ -195,9 +213,11 @@ export async function openWrapped(time, opener) {
   // Everything is drawn for the size it has, so its small text stays readable.
   const resized = new ResizeObserver(() => {
     // All sizes are read first, or the browser would lay them all out for each card.
-    const sizes = all.map(({ size }) => size());
-    all.forEach(({ draw }, i) => draw(sizes[i]));
+    sizes = all.map(({ size }) => size());
+    have.clear();
     track.scrollTo({ left: at * track.clientWidth, behavior: "instant" });
+    paintCard(at);
+    soon();
   });
   document.body.append(dialog);
   dialog.showModal();
@@ -243,8 +263,9 @@ function choose() {
     },
     send: async () => {
       const time = which.value === "days" ? `${value("from")}_${value("to")}` : which.value;
+      const answer = await get(wrapped(time));
       // Once this dialog has closed.
-      setTimeout(() => openWrapped(time, "wrapped-other"));
+      setTimeout(() => openWrapped(time, "wrapped-other", answer));
     },
   });
 }
@@ -255,7 +276,7 @@ export function wrappedPanel() {
   return h("section", { class: "panel", id: "wrapped" }, h("h2", {}, "Wrapped"),
     h("p", {}, "A month or a year on a few cards, to look back on and to share."),
     h("div", { class: "doors" }, usual(today, first).map((time, i) => {
-      const door = h("button", { type: "button", class: "door", id: `wrapped-${i}`, "aria-label": `Open ${label(time)}`, onclick: () => openWrapped(time, `wrapped-${i}`) },
+      const door = h("button", { type: "button", class: "door", id: `wrapped-${i}`, "aria-label": `Open ${label(time)}`, onclick: pressing(() => openWrapped(time, `wrapped-${i}`)) },
         h("b", {}, i ? label(time).split(" ")[0] : time), icon("right", 24));
       wear(door, dress({ kind: i ? "characters" : "time" }));
       return door;

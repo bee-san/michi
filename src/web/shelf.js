@@ -84,6 +84,9 @@ async function shelf({ params, go, reload }) {
   const number = h("b", {});
   const words = h("span", {});
   const place = h("div", { class: "shelves" });
+  /** Each title is made once, and a search takes it from here. */
+  const made = new Map();
+  const once = (make) => (title) => made.get(title) ?? made.set(title, make(title)).get(title);
   function draw() {
     const more = search.trim() ? findMore(search) : [];
     const found = [...find(search), ...more];
@@ -93,9 +96,9 @@ async function shelf({ params, go, reload }) {
     words.textContent = `${whole ? (titles.length === 1 ? "title" : "titles") : `of ${count(titles.length + more.length, "title", "titles")}`}${seconds ? `, ${length(seconds)} in all` : ""}`;
     const [books, others] = [found.filter((title) => !title.general), found.filter((title) => title.general)];
     place.replaceChildren(...[
-      books.length > 0 && h("div", { class: "panel" }, h("ul", { class: `shelf ${titles.length < 5 ? "few" : ""}` }, books.map(book))),
+      books.length > 0 && h("div", { class: "panel" }, h("ul", { class: `shelf ${titles.length < 5 ? "few" : ""}` }, books.map(once(book)))),
       others.length > 0 && h("section", { class: "panel", id: "others" }, h("h2", {}, "Other Time"),
-        h("ul", { class: "others" }, others.map(other))),
+        h("ul", { class: "others" }, others.map(once(other)))),
       !found.length && h("p", { class: "panel empty" }, "No title fits. Search for a part of its name, or choose All."),
     ].filter(Boolean));
   }

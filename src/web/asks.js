@@ -110,7 +110,8 @@ export function titleOf(params) {
   const many = Math.min(Math.max(Number.parseInt(params.get("sessions"), 10) || FEW_SESSIONS, 1), MOST_SESSIONS);
   const sessions = `/titles/${id}/sessions?most=`;
   // The road is always the whole one, and needs only a few words on each sitting.
-  return { zoomed, many, title: `/titles/${id}?${days}`, whole: `${sessions}${MOST_SESSIONS}&whole=${zoomed ? 1 : many}`, some: zoomed && `${sessions}${many}&${days}` };
+  const listed = `${sessions}${many}${days && `&${days}`}`;
+  return { zoomed, many, listed, title: `/titles/${id}?${days}`, whole: `${sessions}${MOST_SESSIONS}&whole=${zoomed ? 1 : many}`, some: zoomed && listed };
 }
 
 const series = (from, to) => `/stats/series?by=day&from=${from}&to=${to}`;
@@ -147,6 +148,13 @@ const NEW = 5000;
 /** What is on its way or has come, by path: `{ at, answer, stop }`, where `at` is when it
  * came. */
 const begun = new Map();
+/** The answers that the open page is drawn from, by path. Another day, order or range of the
+ * same page needs most of them again. */
+const shown = new Map();
+/** So long they serve for that, in milliseconds: as long as Today stands before it asks again. */
+const STANDS = 60000;
+/** Goes up with each change. What was asked for before one doesn't stand after it. */
+export let era = 0;
 /** When an answer of /today came, which was before now if it was asked for ahead. */
 const came = new WeakMap();
 export const cameAt = (answer) => came.get(answer) ?? performance.now();
@@ -176,8 +184,27 @@ export function taken(path) {
   return mine && !old(mine) ? mine.answer : null;
 }
 
+const there = (answer) => ({ at: performance.now(), answer: Promise.resolve({ response: { ok: true, status: 200 }, answer }) });
+
 /** Something is being changed, so what came before that is out of date. */
-export const forget = () => begun.clear();
+export function forget() {
+  era++;
+  begun.clear();
+  shown.clear();
+}
+// While they are in an app, it may send something.
+addEventListener("blur", () => shown.clear());
+
+/** The page is drawn from this answer, which was asked for in the era `since`. */
+export const used = (path, answer, since) => since === era && shown.set(path, answer);
+
+/** What came together with the answer to a change, by path, for the page that is drawn next. */
+export function bring(answers) {
+  for (const [path, answer] of Object.entries(answers)) {
+    came.set(answer, performance.now());
+    begun.set(path, there(answer));
+  }
+}
 
 /** What they saw last of /today: which day it is, until when, the first of the log, and
  * how far the server's clock is from this one. */
@@ -200,25 +227,31 @@ function known() {
 }
 
 /** All that a page needs, or nothing if there is no page at this address. */
-function pathsOf(address) {
+export function pathsOf(address) {
   const { pathname, searchParams } = new URL(address, location.href);
   return PAGES[pathname] && ["/today", "/activities", ...Object.values(PAGES[pathname](searchParams, known())).filter(Boolean)];
 }
 
+/** Whether the answers of the open page still stand. Not once its day is over. */
+const stands = (path) => shown.has(path) && performance.now() - came.get(shown.get(path)) < STANDS && shown.get("/today")?.day === known().day;
+
 /** Asks for all that a page needs, and says what it began. What is on its way already
- * isn't asked for twice. */
-function askFor(address) {
+ * isn't asked for twice, and with `same` neither is what the open page has. */
+function askFor(address, same) {
   for (const [path, one] of begun) if (old(one)) begun.delete(path);
-  const missing = (pathsOf(address) ?? []).filter((path) => !begun.has(path));
+  const missing = (pathsOf(address) ?? []).filter((path) => !begun.has(path) && !(same && stands(path)));
   missing.forEach(begin);
   return missing;
 }
 
 /** What was begun for the link that they point at. */
 let maybe = [];
-/** The same for the page that is opened now. Nothing ends what it needs. */
-export function ahead(address) {
+/** The same for the page that is opened now. Nothing ends what it needs. With `same` it is
+ * the open one, of which they turned a part. */
+export function ahead(address, same = false) {
   maybe = [];
+  if (same) for (const path of pathsOf(address) ?? []) if (!begun.has(path) && stands(path)) begun.set(path, there(shown.get(path)));
+  if (!same) shown.clear();
   askFor(address);
 }
 
@@ -227,13 +260,21 @@ export function ahead(address) {
 export function about(address) {
   const wanted = pathsOf(address);
   if (!wanted) return;
+  const same = new URL(address, location.href).pathname === location.pathname;
   const before = maybe.filter((path) => begun.has(path) && begun.get(path).at === undefined);
   for (const path of before) {
     if (wanted.includes(path)) continue;
     begun.get(path).stop();
     begun.delete(path);
   }
-  maybe = [...before.filter((path) => begun.has(path)), ...askFor(address)];
+  maybe = [...before.filter((path) => begun.has(path)), ...askFor(address, same)];
+}
+
+/** This address with something else after the “?”. What is empty goes out of it. */
+export function changed(changes) {
+  const params = new URLSearchParams(location.search);
+  for (const [name, value] of Object.entries(changes)) value ? params.set(name, value) : params.delete(name);
+  return `${location.pathname}${params.size ? `?${params}` : ""}`;
 }
 
 ahead(location.href);

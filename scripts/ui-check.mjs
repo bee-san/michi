@@ -1391,7 +1391,7 @@ await b.until("!!document.querySelector('#goal-daily_cards-all')", "Undo to brin
 const plansNow = async () => (await ask("/goals")).plans;
 const askFor = async (button) => {
   await click(button);
-  await b.until("!!document.querySelector('dialog')", "the dialog to open");
+  await b.until("document.querySelector('dialog') && !document.querySelector('.finds.waits')", "the dialog to open, and the titles in it");
 };
 await askFor("#add-plan");
 await type("#plan-kind", "characters");
@@ -1475,6 +1475,7 @@ await says("by 1 February 2027.", "#plans");
   await b.press("Enter");
   await b.until("!!document.querySelector('dialog')", "the dialog to open");
   await click("#elsewhere summary");
+  await b.until("!document.querySelector('.finds.waits')", "the titles");
   await keepsTheRules("the dialog that changes a title to come");
   await type("#length", "800,000");
   await click("#dialog-ok");
@@ -1745,6 +1746,8 @@ const there = async (path) => (await fetch(`${abroad.url}/api/v1${path}`)).json(
 const places = () => b.js("[...document.querySelectorAll('.place')].map((row) => row.innerText.replaceAll('\\u00a0', ' ').split('\\n').filter(Boolean).join(' | '))");
 const find = async (words) => {
   await type("#place", words);
+  // A row has its words once it has been drawn.
+  await b.js("new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))");
   return places();
 };
 await b.cdp("Emulation.setTimezoneOverride", { timezoneId: "Europe/London" });
@@ -1955,6 +1958,7 @@ await b.open(`${site.url}/shelf?title=${camp.id}`);
 check((await b.js("document.querySelector('.wall.made p').innerText")) === "Hitsuji Toge", "a cover is made from the title");
 await says("2 titles found that could be this one.");
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await b.until("document.querySelectorAll('.choice').length === 2", "the suggestions");
 await loaded("#take-902222 img");
 check((await b.js("document.querySelector('#cover-site').value")) === "jiten", "Jiten is asked first");
@@ -1989,6 +1993,7 @@ check(!(await text(".about")).includes("Length") && (await text(".about")).inclu
 await keepsTheRules("a show from Jiten");
 // Another site can still be better.
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await b.until("!!document.querySelector('#cover-search')", "the dialog for another site");
 await b.js("document.querySelector('#cover-site').value = 'tvmaze'");
 await type("#cover-search", "ひつじ峠");
@@ -2009,6 +2014,7 @@ const send = (selector, name, make) => b.js(`(async () => {
   field.dispatchEvent(new Event("change"));
 })()`);
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await b.until("!!document.querySelector('#cover-file')", "the dialog again");
 await send("#cover-file", "notes.txt", "async () => new Blob(['no picture'])");
 await says("isn’t a JPEG, PNG or WebP picture", "#dialog-error");
@@ -2021,11 +2027,13 @@ await says("This is the cover now.", "#note");
 check((await text(".about")).replace(/\s+/g, " ").includes("Facts from TVmaze CC BY-SA"), "only the facts are theirs now", await text(".about"));
 check((await ask(`/titles/${camp.id}`)).cover.own, "the cover is their own");
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await b.until("!!document.querySelector('#cover-none')", "the dialog once more");
 await click("#cover-none");
 await closed();
 await b.until("!!document.querySelector('#wall .wall.made')", "the cover that is made");
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await b.until("!!document.querySelector('#facts-none')", "None of These");
 await click("#facts-none");
 await closed();
@@ -2073,6 +2081,7 @@ await b.open(`${site.url}/shelf?title=${marked.id}`);
 check(!!(await b.js("!!document.querySelector('#wall .wall.made')")), "a marked cover isn't taken by itself");
 await b.js("document.querySelector('#choose-cover').focus()");
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await says("Its cover is marked as sexual.", "dialog");
 check(!(await b.js("!!document.querySelector('.choice img')")), "nor shown");
 await b.press("Escape");
@@ -2130,7 +2139,9 @@ await says(saying(sittings.at(-1)), "#sitting");
 await b.mouse("mouseMoved", 5, 5);
 await says(saying(sittings.at(-2)), "#sitting");
 await click("#road-flip");
-check((await b.js("document.querySelectorAll('#road tbody tr').length")) === sittings.filter((one) => one.characters).length, "The road: the table has every sitting");
+const rowsOfTable = () => b.js("document.querySelectorAll('#road tbody tr').length");
+await b.until(`document.querySelectorAll('#road tbody tr').length >= ${sittings.filter((one) => one.characters).length}`, "all rows of the table").catch(() => {});
+check((await rowsOfTable()) === sittings.filter((one) => one.characters).length, "The road: the table has every sitting", await rowsOfTable());
 check((await text("#road tbody tr")).replace(/\s+/g, " ").endsWith(num(sittings.reduce((sum, one) => sum + one.characters, 0))), "The road: and adds them up", await text("#road tbody tr"));
 await keepsTheRules("the road as a table");
 await click("#road-flip");
@@ -2204,7 +2215,7 @@ check(!(await ask("/milestones")).reached.some((milestone) => milestone.name ===
 await b.js(`fetch("/api/v1/entries", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ activity: "Reading", title: "しおまち", minutes: 5 }) }).then((answer) => answer.json())`);
 await click("#names summary");
 await click("#join");
-await b.until("!!document.querySelector('#other')", "the other titles");
+await b.until("document.querySelector('#other')?.options.length > 1", "the other titles");
 check((await text("#dialog-error")) === "", "the dialog opens without a complaint");
 await choose("#other", await b.js("[...document.querySelectorAll('#other option')].find((option) => option.text.startsWith('しおまち')).value"));
 await keepsTheRules("the dialog for joining");
@@ -2291,6 +2302,7 @@ await click("#look-up");
 await b.until("fetch('/api/v1/settings').then((answer) => answer.json()).then((settings) => settings.look_up === false)", "looking up to be off");
 await b.open(`${site.url}/shelf?title=${camp.id}`);
 await click("#choose-cover");
+await b.until("document.querySelector('#found-tally') && document.querySelector('#found-tally').textContent !== 'Loading…'", "what was found before");
 await b.until("!!document.querySelector('#cover-search')", "the dialog with looking up off");
 await click("#dialog-ok");
 await says("Looking titles up is switched off", "#dialog-error");
@@ -2754,6 +2766,105 @@ await b.view(1440, 900);
   })()`);
   check(!kept, "what was asked for before a change isn't shown after it");
   await b.mouse("mouseMoved", 1, 1);
+}
+
+// A press answers at once, is done once, and is taken back if it couldn't be saved.
+{
+  await b.view(1440, 900);
+  const slowly = (how = "") => b.js(`(() => {
+    window.asked = [];
+    window.fetch = ((ask) => async (path, options) => { window.asked.push([options?.method ?? "GET", path.replace("/api/v1", "")].join(" ")); await new Promise((done) => setTimeout(done, 400)); ${how} return ask(path, options); })(window.first ??= window.fetch);
+  })()`);
+  const away = "if (options?.method && options.method !== 'GET') throw new TypeError('no connection');";
+  const reads = () => b.js("window.asked.filter((one) => one.startsWith('GET')).length");
+  const busy = (id) => b.js(`document.querySelector("${id}").getAttribute("aria-busy") === "true"`);
+  const rest = () => b.until("!document.querySelector('[aria-busy]')", "it to be done");
+  const sevens = async () => (await ask("/today")).entries.filter((entry) => entry.seconds === 420).map((entry) => entry.id);
+
+  // An arrow counts each press, also before the first month is there.
+  await b.open(`${site.url}/history`);
+  await slowly();
+  for (let i = 0; i < 3; i++) await click("#earlier-months");
+  check(await busy("#earlier-months"), "an arrow shows that it was pressed");
+  await rest();
+  check((await b.js("location.search")) === "?month=2026-09" && (await text("#month-of-days h2")) === "September 2026", "three presses are three months", [await b.js("location.search"), await text("#month-of-days h2")]);
+  // The day they choose is marked before its numbers are here, and the month isn't asked for again.
+  await b.open(`${site.url}/history?day=2026-12-15`);
+  await slowly();
+  await click("#day-2026-12-10");
+  check((await b.js("document.querySelector('#days [aria-pressed=true]').id")) === "day-2026-12-10", "the chosen day is marked at once");
+  await says("10 December", "#one-day");
+  check(!(await b.js("window.asked.some((one) => one.includes('/stats/series'))")), "the same month isn't asked for once more", await b.js("window.asked"));
+
+  // Twice Enter is one entry, and its numbers come with the answer.
+  await b.open(`${site.url}/`);
+  const before = await sevens();
+  await slowly();
+  await click("#add");
+  await type("#minutes", "7");
+  await b.js("(() => { const form = document.querySelector('dialog form'); form.requestSubmit(); form.requestSubmit(); })()");
+  check(await b.js("document.querySelector('#dialog-ok').disabled"), "the button of a dialog shows that it was pressed");
+  await closed();
+  check((await reads()) === 0, "what a page shows after a change comes with its answer", await b.js("window.asked"));
+  const added = (await sevens()).filter((id) => !before.includes(id));
+  check((await b.js("window.asked.filter((one) => one.startsWith('POST')).length")) === 1 && added.length === 1, "pressed twice, time is added once", added);
+  const [id] = added;
+
+  // A dialog that couldn't delete stays, with what is wrong, and works the next time.
+  await b.open(`${site.url}/`);
+  await slowly(away);
+  await click(`#edit-${id}`);
+  await click("dialog .btn.bad");
+  check(await busy("dialog .btn.bad"), "Delete shows that it was pressed");
+  await says("Michi isn’t answering", "#dialog-error");
+  check((await sevens()).includes(id), "and nothing is gone");
+  await slowly();
+  await click("dialog .btn.bad");
+  await closed();
+  await says("Undo", "#note");
+  check(!(await sevens()).includes(id), "then it is deleted");
+  // Undo stays on offer, too.
+  await slowly(away);
+  await click("#note-action");
+  await says("Michi isn’t answering", "#note");
+  await slowly();
+  await click("#note-action");
+  await b.until(`document.querySelector("#edit-${id}")`, "the entry to be back");
+  await b.js(`window.first("/api/v1/entries/${id}", { method: "DELETE" })`);
+
+  // A switch that wasn't saved goes back. Two choices are saved in their order.
+  await b.open(`${site.url}/settings`);
+  const on = () => b.js("document.querySelector('#look-up').checked");
+  const was = await on();
+  await slowly(away);
+  await click("#look-up");
+  check((await on()) !== was, "a switch turns at once");
+  await says("Michi isn’t answering", "#note");
+  check((await on()) === was, "a switch that wasn't saved goes back", await on());
+  await slowly();
+  await click("#look-up");
+  await click("#look-up");
+  await b.until("window.asked.filter((one) => one.startsWith('PATCH')).length === 2", "both to be saved");
+  await wait(700);
+  check((await on()) === was && (await ask("/settings")).look_up === was, "the last choice is the one that stays");
+
+  // Dialogs open before their lists are here, and say so if those don't come.
+  if (most) {
+    await b.open(`${site.url}/shelf?title=${most.id}`);
+    await b.js("document.querySelector('#names').open = true");
+    await slowly();
+    await click("#join");
+    check(await b.js("document.querySelector('#other').options.length === 1"), "Join opens at once");
+    await b.until("document.querySelector('#other').options.length > 1", "the other titles");
+    await b.js("document.querySelector('dialog').close()");
+    await b.open(`${site.url}/goals`);
+    await slowly("throw new TypeError('no connection');");
+    await click("#add-plan");
+    await says("Loading…", "dialog .finds");
+    await keepsTheRules("a goal with an end, before the titles are here");
+    await says("Michi isn’t answering", "dialog .finds");
+    await b.js("document.querySelector('dialog').close()");
+  }
 }
 
 // The browser hears only of the files of the font that a page has signs of.

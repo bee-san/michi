@@ -1,7 +1,7 @@
 // What every page uses: making elements, calling the API, and writing numbers,
 // times and days the way Michi writes them.
 
-import { forget, read, taken } from "./asks.js";
+import { bring, era, forget, pathsOf, read, taken, used } from "./asks.js";
 import { date } from "./days.js";
 import { letters } from "./letters.js";
 export { addDays, addMonths, daysBetween, monday, monthEnd, monthStart } from "./days.js";
@@ -83,18 +83,40 @@ export const icon = (name, size = 20) =>
   svg("svg", { class: "ic", width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": "true" },
     svg("path", { d: ICONS[name] ?? ICONS.other }));
 
+/** What was pressed and isn't done yet. */
+const atWork = new Map();
+
+/** For `onclick`: if `act` takes a while, what was pressed says so at once, and a second
+ * press does nothing until it is done. An arrow (`data-turns`) takes each press: three of
+ * them are three months. */
+export const pressing = (act) => (event) => {
+  const pressed = event.currentTarget;
+  if (atWork.has(pressed) && !("turns" in pressed.dataset)) return;
+  const work = act(event);
+  if (!(work instanceof Promise)) return;
+  atWork.set(pressed, work);
+  pressed.setAttribute("aria-busy", "true");
+  const done = () => {
+    if (atWork.get(pressed) !== work) return;
+    atWork.delete(pressed);
+    pressed.removeAttribute("aria-busy");
+  };
+  work.then(done, done);
+};
+
 /** A button with an icon and a label. */
 export const button = (label, iconName, onclick, props = {}) =>
-  h("button", { type: "button", ...props, class: `btn ${props.class ?? ""}`, onclick }, iconName && icon(iconName), h("span", {}, label));
+  h("button", { type: "button", ...props, class: `btn ${props.class ?? ""}`, onclick: onclick && pressing(onclick) }, iconName && icon(iconName), h("span", {}, label));
 
 /** A button with only an icon. The label is its name and its tooltip. */
 export const iconButton = (label, iconName, onclick, props = {}) =>
-  h("button", { type: "button", "aria-label": label, title: label, ...props, class: `icbtn ${props.class ?? ""}`, onclick }, icon(iconName));
+  h("button", { type: "button", "aria-label": label, title: label, ...props, class: `icbtn ${props.class ?? ""}`, onclick: pressing(onclick) }, icon(iconName));
 
-/** A row of choices, of which one is always on. */
-export function choices(name, legend, options, chosen, onchoose) {
+/** A row of choices, of which one is always on. `leads(value)` is the address that one leads
+ * to, if it is another view of this page. */
+export function choices(name, legend, options, chosen, onchoose, leads) {
   return h("fieldset", { class: "seg" }, h("legend", { class: "vh" }, legend),
-    options.map(([value, label]) => h("label", {},
+    options.map(([value, label]) => h("label", { "data-to": value !== chosen && leads?.(value) },
       h("input", { type: "radio", id: `${name}-${value}`, name, value, checked: value === chosen, onchange: () => onchoose(value) }),
       h("span", {}, label))));
 }
@@ -113,9 +135,11 @@ export class Problem extends Error {
 const SILENT = "Michi isn’t answering. Check that this device can reach it, then try again.";
 const OLD_PAGE = "This page is out of date. Reload it to go on.";
 
-export async function call(method, path, body) {
+/** `after` are calls whose answers come with the answer to a change. */
+export async function call(method, path, body, after) {
   const upload = body instanceof FormData;
   const changes = method !== "GET";
+  const since = era;
   let response, answer;
   // What was asked for ahead has the old numbers, also if it is asked for meanwhile.
   if (changes) forget();
@@ -123,7 +147,7 @@ export async function call(method, path, body) {
     ({ response, answer } = await ((!changes && taken(path)) || read(path, {
       method,
       body: body === undefined || upload ? body : JSON.stringify(body),
-      headers: body === undefined || upload ? {} : { "Content-Type": "application/json" },
+      headers: { ...(body !== undefined && !upload && { "Content-Type": "application/json" }), ...(after && { "Michi-Then": after.join(" ") }) },
     })));
   } catch {
     throw new Problem(SILENT, 0);
@@ -132,11 +156,24 @@ export async function call(method, path, body) {
   }
   // A proxy that answered in Michi's place.
   if (answer === undefined) throw new Problem(SILENT, response.status);
-  if (response.ok) return answer;
+  if (response.ok) {
+    if (after && answer.then) {
+      bring(answer.then);
+      return answer.answer;
+    }
+    if (!changes) used(path, answer, since);
+    return answer;
+  }
   if (response.status === 401) throw new Problem(OLD_PAGE, 401);
   throw new Problem(answer.error, response.status, answer.field);
 }
 export const get = (path) => call("GET", path);
+/** Changes something that the open page shows. What it needs to be drawn again comes back in
+ * the same answer, so `reload` has to follow. */
+export const change = (method, path, body) => call(method, path, body, pathsOf(location.href));
+
+/** Does something once what was just drawn is on the screen. */
+export const soon = (act) => (window.requestIdleCallback ? requestIdleCallback(act, { timeout: 200 }) : setTimeout(act, 20));
 
 /** A script that only some pages need: `later(() => import("./anki.js"))`. */
 export async function later(script) {
