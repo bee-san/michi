@@ -692,6 +692,7 @@ pub fn change(conn: &Store, now: DateTime<Utc>, id: &str, mut fields: Fields) ->
         .text("status", 20)?
         .map(|sent| Status::parse(&sent).ok_or_else(|| refuse("status", &sent.into(), words)))
         .transpose()?;
+    let on_last = fields.says("day", "last");
     let day = fields.day("day")?;
     let length = fields.whole("length", 1..=LONGEST)?;
     fields.finish()?;
@@ -705,6 +706,7 @@ pub fn change(conn: &Store, now: DateTime<Utc>, id: &str, mut fields: Fields) ->
     let log = conn.log(now)?;
     let titles = conn.titles(&log, &db::activities(conn)?)?;
     let title = find(&titles, id)?;
+    let day = day.or(on_last.then(|| title.last_day()));
     if day.is_some_and(|day| day > log.today) {
         return Err(Error::field("day", "“day” hasn’t come yet. Send today or an earlier day."));
     }

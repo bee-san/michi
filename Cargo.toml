@@ -31,14 +31,12 @@ sha2 = "0.11"
 sudachi = { git = "https://github.com/WorksApplications/sudachi.rs", tag = "v0.7.0" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 uuid = { version = "1", features = ["v7"] }
-
-[dev-dependencies]
-tower = { version = "0.5", features = ["util"] }
 
 # No debug info and no incremental cache: they are most of a target folder.
 [profile.dev]

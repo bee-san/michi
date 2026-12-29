@@ -40,6 +40,15 @@ pub fn plans_json(conn: &Store, log: &Log, activities: &[Activity]) -> Result<Ve
     }
 }
 
+/// The goal to finish a title that still goes on, or `null`.
+pub fn plan_of(conn: &Store, log: &Log, activities: &[Activity], title: &Title) -> Result<Value> {
+    if !plans::all(conn)?.iter().any(|plan| plan.kind == PlanKind::Title) {
+        return Ok(Value::Null);
+    }
+    let all = plans_json(conn, log, activities)?;
+    Ok(all.into_iter().find(|plan| plan["title_id"] == title.id && plan["state"] != "reached").into())
+}
+
 /// What the plans ask for today, and those that were done today or could be
 /// marked as done.
 pub fn of_today(
@@ -135,6 +144,14 @@ fn json_of(
             "title_type": title.and_then(|title| known.told_apart(title).0),
             "started": title.is_some(),
             "cover": title.map(|title| known.cover_json(title)),
+            "of_title": title.map(|title| json!({
+                "status": title.mark.map(|mark| mark.status),
+                "status_day": title.mark.map(|mark| mark.day),
+                "last_day": title.last_day(),
+                "seconds": title.seconds(),
+                "characters": title.characters(),
+                "length": known.length(title, activities).map(|(length, _)| length),
+            })),
             "from": plan.from,
             "to": plan.to,
         });

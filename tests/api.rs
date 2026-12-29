@@ -2482,3 +2482,64 @@ async fn a_cover_they_chose_brings_a_title_with_only_cards_back() {
     put("cover = NULL, chosen = 1").await.unwrap();
     assert_eq!(count().await, 1);
 }
+
+/// A page that saves gets its new numbers in the same answer.
+#[tokio::test]
+async fn a_change_brings_what_was_asked_for_with_it() {
+    let site = Site::new();
+    let send = async |method: Method, path: &str, then: &'static str, body: Value| {
+        let request = site.request(method, path).header("Michi-Then", then);
+        let (status, _, json) = site.ask(request.body(Body::from(body.to_string())).unwrap()).await;
+        (status, json)
+    };
+    let entry = json!({ "activity": "Reading", "title": "雪国", "minutes": 25 });
+    let then = "/today /stats/summary?range=week /goals /nowhere /health";
+    let (status, both) = send(Method::POST, "/entries", then, entry.clone()).await;
+    assert_eq!(status, 201, "{both}");
+    assert_eq!(both["answer"]["title"], "雪国");
+    let paths: Vec<_> = both["then"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        paths,
+        ["/today", "/stats/summary?range=week", "/goals", "/health"],
+        "what isn't there is left out"
+    );
+    for path in paths {
+        assert_eq!(both["then"][path], site.get(path).await, "{path} is as if asked for by itself");
+    }
+    assert_eq!(both["then"]["/today"]["seconds"], 1500, "the change is in it");
+
+    // A change that is refused says so as ever, and so does everything without the header.
+    let (status, refused) = send(Method::POST, "/entries", "/today", json!({ "minutes": -1 })).await;
+    assert_eq!(status, 400);
+    assert!(refused["error"].is_string() && refused.get("then").is_none(), "{refused}");
+    let (_, alone) = site.post("/entries", entry).await;
+    assert!(alone["id"].is_string(), "{alone}");
+    // Reading brings nothing else.
+    let (_, today) = send(Method::GET, "/today", "/goals", Value::Null).await;
+    assert!(today["day"].is_string() && today.get("then").is_none(), "{today}");
+}
+
+/// The page of a title and its goal know enough of each other to finish it in one call.
+#[tokio::test]
+async fn a_title_is_finished_on_its_last_day() {
+    let site = Site::new();
+    let start =
+        json!({ "activity": "Reading", "title": "雪国", "start": "2026-12-16T18:00:00Z", "minutes": 30 });
+    assert_eq!(site.post("/entries", start).await.0, 201);
+    let id = site.get("/titles").await["titles"][0]["id"].as_str().unwrap().to_owned();
+    let title = format!("/titles/{id}");
+    assert_eq!(site.get(&title).await["plan"], Value::Null);
+    let (status, json) =
+        site.post("/plans", json!({ "kind": "title", "title_id": id, "to": "2026-12-31" })).await;
+    assert!(status < 300, "{json}");
+    let plan = site.get("/goals").await["plans"][0].clone();
+    assert_eq!(site.get(&title).await["plan"], plan);
+    assert_eq!(plan["of_title"]["last_day"], "2026-12-16");
+    assert_eq!(plan["of_title"]["status"], Value::Null);
+
+    let (status, json) =
+        site.call(Method::PATCH, &title, json!({ "status": "finished", "day": "last" })).await;
+    assert_eq!((status, &json["status_day"]), (200, &json!("2026-12-16")), "{json}");
+    let (status, _) = site.call(Method::PATCH, &title, json!({ "day": "first" })).await;
+    assert_eq!(status, 400);
+}

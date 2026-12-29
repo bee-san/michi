@@ -152,6 +152,35 @@ curl "$MICHI/api/v1/entries" \
 
 A device should send a call again after a 500 or when there is no answer, and not after a 4xx.
 
+## A change and what follows, in one call
+
+A page that saves something needs its numbers again. With the header `Michi-Then`, they come in the same answer. It takes up to 16 addresses of this API that are read with GET, without `/api/v1` and with spaces between them:
+
+```sh
+curl -X PATCH "$MICHI/api/v1/settings" -H "Michi-Then: /anki/decks" \
+  -d '{"rollover_hour": 4}'
+```
+
+```json 200
+{
+  "answer": {
+    "rollover_hour": 4,
+    "time_zone": "Europe/London",
+    "look_up": true,
+    "explicit_covers": false,
+    "keep_lines": false,
+    "achievements": true
+  },
+  "then": {
+    "/anki/decks": {
+      "decks": []
+    }
+  }
+}
+```
+
+The answer then has two parts: `answer` is what the change says by itself, and `then` has what each address says after it, by address. One that can't be read is left out, so ask for it by itself to see why. A change that is refused answers as ever, and nothing is read. On a GET, the header does nothing.
+
 ## Reading
 
 ### `GET /health`
@@ -2169,6 +2198,7 @@ curl "$MICHI/api/v1/titles"
 | `left.seconds`, `left.speed` | How long the rest takes at your own speed: the one in this title or, with too little reading for that, the one of the last 4 weeks in its activity. `null` without either |
 | `left.text` | The same as a sentence to show |
 | `names` | The names that are joined in it, its own first, with the apps each one comes from |
+| `plan` | Only for one title: its [goal with an end](#post-plans), or `null` without one or once it is reached |
 | `cover` | Its [cover](#covers-and-facts), or `null` |
 
 `only_cards` has the titles that only have Anki cards, with the same fields: no time, no characters, and nothing you have said about them, such as a status, a goal or a cover you chose. They are on no list and in no count, here or in any other answer. Offer them in a search. They move to `titles` with their first minutes or characters.
@@ -2188,12 +2218,12 @@ curl "$MICHI/api/v1/titles/$TITLE?by=week"
 
 ```json 200
 {
-  "id": "e75b6b5bab530fc4",
+  "id": "9be495aeeb5288ac",
   "title": "Summer Pockets",
   "other_names": [],
   "type": null,
   "activity": "Visual novels",
-  "activity_id": "01a2b7b8-c075-7081-bc1e-07d41c34edf6",
+  "activity_id": "01a2c054-2202-7282-bdbe-739264593d3d",
   "colour": 1,
   "seconds": 70620,
   "characters": 122000,
@@ -2212,7 +2242,7 @@ curl "$MICHI/api/v1/titles/$TITLE?by=week"
   "cover": null,
   "names": [
     {
-      "id": "e75b6b5bab530fc4",
+      "id": "9be495aeeb5288ac",
       "title": "Summer Pockets",
       "activity": "Visual novels",
       "sources": [
@@ -2253,6 +2283,7 @@ curl "$MICHI/api/v1/titles/$TITLE?by=week"
     "known": 131,
     "text": "210 cards in Anki, 131 known."
   },
+  "plan": null,
   "by": "week",
   "from": "2026-12-07",
   "to": "2026-12-18",
@@ -2330,7 +2361,7 @@ Only what is sent changes, and `null` takes it away. The answer is the title as 
 | Field | Meaning |
 |---|---|
 | `status` | `reading`, `finished`, `paused` or `dropped` |
-| `day` | The day of the status. Today if left out, or the day it has if the status stays the same |
+| `day` | The day of the status. Today if left out, or the day it has if the status stays the same. `last` is the last day it had some time |
 | `length` | Characters in the whole of it, from 1 to 100000000 |
 | `activity` | The name or ID of the activity it belongs to, such as `Games`. All its time counts there, also what its app sends later |
 | `name` | Another name for it. If there is a title with that name already, the two are one then |
@@ -3291,7 +3322,7 @@ curl -X POST "$MICHI/api/v1/plans" \
 
 ```json 201
 {
-  "id": "01a2b933-ecd7-7489-be6a-4a1f0db75733",
+  "id": "01a2c054-2be7-72a7-8371-85c695bbd1f1",
   "kind": "characters",
   "activity": null,
   "activity_id": null,
@@ -3301,6 +3332,7 @@ curl -X POST "$MICHI/api/v1/plans" \
   "title_type": null,
   "started": false,
   "cover": null,
+  "of_title": null,
   "from": "2026-12-01",
   "to": "2027-06-30",
   "state": "open",
@@ -3332,16 +3364,17 @@ curl -X POST "$MICHI/api/v1/plans" \
 
 ```json 201
 {
-  "id": "01a2b933-ecf4-7091-98ed-8b13c672d8fe",
+  "id": "01a2c054-2bfa-706b-a80b-704418438c9a",
   "kind": "title",
   "activity": null,
   "activity_id": null,
   "title": "CLANNAD",
-  "title_id": "1e9701818cbd87fd",
-  "title_activity_id": "01a2b933-df8e-7442-9121-f35119418d09",
+  "title_id": "9bf5e8c1109c61c7",
+  "title_activity_id": "01a2c054-2202-7282-bdbe-739264593d3d",
   "title_type": null,
   "started": false,
   "cover": null,
+  "of_title": null,
   "from": "2026-12-18",
   "to": "2027-06-30",
   "state": "open",
@@ -3370,6 +3403,7 @@ curl -X POST "$MICHI/api/v1/plans" \
 | `unit` | What `target`, `done`, `left`, `a_day` and `today` are in: `minutes`, `characters`, `cards`, `words` or `episodes` |
 | `done`, `left` | `left` is `null` for a title whose length isn’t known |
 | `started` | Whether the title has time in the log. `title_id` is its ID only then |
+| `of_title` | What the title has so far: `status`, `status_day`, `last_day`, `seconds`, `characters` and `length`. `null` if it isn’t started |
 | `title_type` | “Visual novel”, “Anime”, or `null` if no site has said it |
 | `days_left` | The days that remain, with today and without rest days |
 | `a_day` | What gets there on each of those days. It stays the same all day, and is worked out again when the next one begins. `null` if a day doesn’t have that much time |
@@ -3390,16 +3424,17 @@ curl -X PATCH "$MICHI/api/v1/plans/$PLAN" -d '{"to": "2027-03-31"}'
 
 ```json 200
 {
-  "id": "01a2b933-ecf4-7091-98ed-8b13c672d8fe",
+  "id": "01a2c054-2bfa-706b-a80b-704418438c9a",
   "kind": "title",
   "activity": null,
   "activity_id": null,
   "title": "CLANNAD",
-  "title_id": "1e9701818cbd87fd",
-  "title_activity_id": "01a2b933-df8e-7442-9121-f35119418d09",
+  "title_id": "9bf5e8c1109c61c7",
+  "title_activity_id": "01a2c054-2202-7282-bdbe-739264593d3d",
   "title_type": null,
   "started": false,
   "cover": null,
+  "of_title": null,
   "from": "2026-12-18",
   "to": "2027-03-31",
   "state": "open",
@@ -3432,16 +3467,17 @@ curl -X DELETE "$MICHI/api/v1/plans/$PLAN"
 
 ```json 200
 {
-  "id": "01a2b933-ecf4-7091-98ed-8b13c672d8fe",
+  "id": "01a2c054-2bfa-706b-a80b-704418438c9a",
   "kind": "title",
   "activity": null,
   "activity_id": null,
   "title": "CLANNAD",
-  "title_id": "1e9701818cbd87fd",
-  "title_activity_id": "01a2b933-df8e-7442-9121-f35119418d09",
+  "title_id": "9bf5e8c1109c61c7",
+  "title_activity_id": "01a2c054-2202-7282-bdbe-739264593d3d",
   "title_type": null,
   "started": false,
   "cover": null,
+  "of_title": null,
   "from": "2026-12-18",
   "to": "2027-03-31",
   "state": "open",

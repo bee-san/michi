@@ -13,6 +13,7 @@ mod recaps;
 mod series;
 mod settings;
 mod speed;
+mod then;
 mod titles;
 mod words;
 mod wrapped;
@@ -224,6 +225,8 @@ pub fn router(app: App) -> Router {
         .method_not_allowed_fallback(wrong_method)
         .layer(DefaultBodyLimit::max(JSON_LIMIT))
         .layer(from_fn_with_state(app.clone(), access::check_caller));
+    let reads = api.clone().route("/health", get(health)).with_state(app.clone());
+    let api = api.layer(from_fn_with_state(reads, then::answer_both));
     Router::new()
         .merge(web::pages())
         .route("/health", get(health))

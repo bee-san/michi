@@ -70,6 +70,15 @@ impl Fields {
         self.values.get(name) == Some(&Value::Null)
     }
 
+    /// Whether a field is just this word, which then stands for its value.
+    pub fn says(&mut self, name: &'static str, word: &str) -> bool {
+        let said = self.values.get(name).and_then(Value::as_str) == Some(word);
+        if said {
+            self.values.shift_remove(name);
+        }
+        said
+    }
+
     /// Reads a field with `read`, or refuses it with `what` to send.
     fn read<T>(
         &mut self,

@@ -454,6 +454,7 @@ pub async fn title(
             .map(|origin| (origin.cards, origin.known))
             .reduce(|a, b| (a.0 + b.0, a.1 + b.1));
         answer["anki"] = anki::of_title(cards);
+        answer["plan"] = plans::plan_of(conn, &log, &activities, title)?;
         answer["by"] = json!(by);
         answer["from"] = json!(from);
         answer["to"] = json!(to);
