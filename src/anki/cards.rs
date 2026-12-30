@@ -200,8 +200,9 @@ pub struct Mined {
     pub suspended: i64,
 }
 
-/// The cards of notes that were made one at a time, by the day of the note.
-/// Notes from before the first review came with a deck that somebody else made.
+/// The cards of notes that were made one at a time, or by an app that mines in
+/// batches, by the day of the note. Notes from before the first review came with
+/// a deck that somebody else made.
 pub fn mined(
     calendar: &Calendar,
     collection: &Collection,
@@ -210,20 +211,25 @@ pub fn mined(
 ) -> BTreeMap<NaiveDate, Mined> {
     let first = collection.answers.first().map(|answer| calendar.day_of(answer.at()));
     // The ID of a note is when it was made.
-    let mut made: Vec<i64> = collection.notes.keys().copied().collect();
+    let (batches, mut made): (Vec<i64>, Vec<i64>) =
+        collection.notes.keys().copied().partition(|note| collection.in_batches.contains(note));
     made.sort_unstable();
     let mut finder = DayFinder::new(calendar);
     let mut alone: HashMap<i64, NaiveDate> = HashMap::new();
+    let mut add = |note: i64| {
+        let day = finder.day(at(note));
+        if first.is_none_or(|first| day >= first) {
+            alone.insert(note, day);
+        }
+    };
+    batches.into_iter().for_each(&mut add);
     for (i, &note) in made.iter().enumerate() {
         let near =
             |other: Option<&i64>| other.is_some_and(|other| note.abs_diff(*other) < ONE_AT_A_TIME as u64);
         if near(i.checked_sub(1).and_then(|i| made.get(i))) || near(made.get(i + 1)) {
             continue;
         }
-        let day = finder.day(at(note));
-        if first.is_none_or(|first| day >= first) {
-            alone.insert(note, day);
-        }
+        add(note);
     }
     let mut days: BTreeMap<NaiveDate, Mined> = BTreeMap::new();
     for (id, card) in collection.cards.iter().filter(|(_, card)| counts(card)) {
@@ -270,6 +276,12 @@ pub fn title_in(tags: &str) -> Option<(Kind, String)> {
         let name = name.trim();
         (!name.is_empty()).then(|| (kind, name.to_owned()))
     })
+}
+
+/// Whether the tags say that a note is from Yomine, which can make several in a
+/// second.
+pub fn mined_in_batches(tags: &str) -> bool {
+    tags.split_whitespace().any(|tag| tag.eq_ignore_ascii_case("yomine"))
 }
 
 /// How many cards each deck and each title has, and how many are known.
@@ -432,6 +444,27 @@ mod tests {
             found,
             BTreeMap::from([(day("2026-12-10"), Mined { cards: 2, known: 1, new: 1, suspended: 0 })])
         );
+    }
+
+    #[test]
+    fn cards_from_yomine_count_however_fast_they_were_made() {
+        let made = noon("2026-12-10");
+        // Three from Yomine, one by hand right after them, and two of a deck.
+        let notes = [made, made + 300, made + 600, made + 900, made + DAY, made + DAY + 1];
+        let cards = notes.iter().map(|note| (*note, Card { note: *note, ..card(State::New, 0) }));
+        let collection = Collection {
+            cards: cards.collect(),
+            notes: notes.iter().map(|note| (*note, None)).collect(),
+            in_batches: notes[..3].iter().copied().collect(),
+            ..Collection::default()
+        };
+        let found = mined(&london(), &collection, |_| true, &HashSet::new());
+        assert_eq!(
+            found,
+            BTreeMap::from([(day("2026-12-10"), Mined { cards: 4, known: 0, new: 4, suspended: 0 })])
+        );
+        assert!(mined_in_batches(" yomine yomine::auto "));
+        assert!(!mined_in_batches("yomine::auto yomitan"));
     }
 
     #[test]
