@@ -31,7 +31,7 @@ Set up Michi for me and connect yourself to it:
 https://github.com/bee-san/michi/blob/main/docs/MCP.md
 ```
 
-Then ask it "how much did I read this week?", or tell it "log 40 minutes of reading".
+Then start a new chat and ask "how much did I read this week?", or say "log 40 minutes of reading".
 
 ## Every title gets its own page
 
