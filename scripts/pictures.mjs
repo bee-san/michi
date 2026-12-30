@@ -1,4 +1,4 @@
-// Takes the pictures of the README from the demo with invented titles:
+// Takes the pictures in docs/UI.md from the demo with invented titles:
 //
 //     cargo build --example demo
 //     node scripts/pictures.mjs [FOLDER]
