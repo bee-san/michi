@@ -1,4 +1,4 @@
-<h1 align="center"><picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/header-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/header.webp" width="830" alt="Michi. The kanji 道 means road, and here is one, with books, games and shows standing along it."></picture></h1>
+<h1 align="center"><picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/header-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/header.webp" width="830" alt="Michi. The kanji 道 means road, and here is one, with books, games and shows standing along it."></picture></h1>
 
 <p align="center"><b>Keeps track of the Japanese you read, watch, play and review, from the apps you already use.</b></p>
 
@@ -36,31 +36,31 @@ Then start a new chat and ask "how much did I read this week?", or say "log 40 m
 ## Every title gets its own page
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/shelf.gif" width="830" alt="The shelf. A cover is pressed and glides to a page of its own, and the whole page takes on the colours of that cover: yellow for a novel about a tofu shop cat, green for a game about a bus, pink for an anime about noodles in space.">
+  <img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/shelf.gif" width="830" alt="The shelf. A cover is pressed and glides to a page of its own, and the whole page takes on the colours of that cover: yellow for a novel about a tofu shop cat, green for a game about a bus, pink for an anime about noodles in space.">
 </p>
 
 ## See where your month went
 
 <p align="center">
-  <picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/calendar-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/calendar.webp" width="830" alt="Three weeks of October as a calendar. Each day is filled with the cover of what it had most of, up to the goal of that day, and has a tick if it got there."></picture>
+  <picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/calendar-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/calendar.webp" width="830" alt="Three weeks of October as a calendar. Each day is filled with the cover of what it had most of, up to the goal of that day, and has a tick if it got there."></picture>
 </p>
 
 ## Count your kanji
 
 <p align="center">
-  <picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/charts-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/charts.webp" width="830" alt="Three months of study time as coloured bars, one colour for each title, and school kanji as tiles, in a stronger colour the better each one is known."></picture>
+  <picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/charts-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/charts.webp" width="830" alt="Three months of study time as coloured bars, one colour for each title, and school kanji as tiles, in a stronger colour the better each one is known."></picture>
 </p>
 
 ## Get your month Wrapped
 
 <p align="center">
-  <img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/wrapped.gif" width="830" alt="Wrapped for December, nine cards to swipe through: 41 hours and 20 minutes of Japanese, the biggest day, the title with the most time, 282,016 characters, 14% faster than in November, the busiest hour, 18 days in a row, a novel finished, and everything together. Each can be saved as a picture.">
+  <img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/wrapped.gif" width="830" alt="Wrapped for December, nine cards to swipe through: 41 hours and 20 minutes of Japanese, the biggest day, the title with the most time, 282,016 characters, 14% faster than in November, the busiest hour, 18 days in a row, a novel finished, and everything together. Each can be saved as a picture.">
 </p>
 
 ## Collect the stamps
 
 <p align="center">
-  <picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/stamps-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/stamps.webp" width="830" alt="Ten achievements drawn as stamps. Earned: The seven lucky gods, Noodle Day, Can’t put it down, Three of a kind, Five petals and Channel hopping. Still to earn: A thousand cranes, To the top of Fuji, Cat Day and The road to Kyoto."></picture>
+  <picture><source media="(max-width: 600px)" srcset="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/stamps-phone.webp"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/stamps.webp" width="830" alt="Ten achievements drawn as stamps. Earned: The seven lucky gods, Noodle Day, Can’t put it down, Three of a kind, Five petals and Channel hopping. Still to earn: A thousand cranes, To the top of Fuji, Cat Day and The road to Kyoto."></picture>
 </p>
 
 <a id="what-each-app-sends"></a>
@@ -68,14 +68,14 @@ Then start a new chat and ask "how much did I read this week?", or say "log 40 m
 ## Your apps fill it in
 
 <p align="center">
-  <a href="https://apps.ankiweb.net"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-anki.webp" width="158" alt="Anki: reviews, words and kanji."></a>
-  <a href="https://github.com/bpwhelan/GameSentenceMiner"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-gsm.webp" width="158" alt="GameSentenceMiner: visual novels and games."></a>
-  <a href="https://github.com/bee-san/LearnFromGames"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-lfg.webp" width="158" alt="LearnFromGames: games on Android."></a>
-  <a href="https://github.com/bee-san/telly"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-telly.webp" width="158" alt="Telly: anime."></a><br>
-  <a href="https://github.com/bee-san/gromit-reader"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-gromit.webp" width="158" alt="Gromit Reader: books."></a>
-  <a href="docs/INGEST.md#learnfromgames-desktop"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-lfg-desktop.webp" width="158" alt="LearnFromGames Desktop: games on a PC. Not released yet."></a>
-  <a href="docs/INGEST.md#tidepool"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-tidepool.webp" width="158" alt="Tidepool: time on your PC. Not released yet."></a>
-  <a href="docs/API.md"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@c906dd51cda12a593de96a09e65192c0a5fda5a9/readme/app-other.webp" width="158" alt="Anything else: add it by hand, or with the API."></a>
+  <a href="https://apps.ankiweb.net"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-anki.webp" width="158" alt="Anki: reviews, words and kanji."></a>
+  <a href="https://github.com/bpwhelan/GameSentenceMiner"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-gsm.webp" width="158" alt="GameSentenceMiner: visual novels and games."></a>
+  <a href="https://github.com/bee-san/LearnFromGames"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-lfg.webp" width="158" alt="LearnFromGames: games on Android."></a>
+  <a href="https://github.com/bee-san/telly"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-telly.webp" width="158" alt="Telly: anime."></a><br>
+  <a href="https://github.com/bee-san/gromit-reader"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-gromit.webp" width="158" alt="Gromit Reader: books."></a>
+  <a href="docs/INGEST.md#learnfromgames-desktop"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-lfg-desktop.webp" width="158" alt="LearnFromGames Desktop: games on a PC. Not released yet."></a>
+  <a href="docs/INGEST.md#tidepool"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-tidepool.webp" width="158" alt="Tidepool: time on your PC. Not released yet."></a>
+  <a href="docs/API.md"><img src="https://cdn.jsdelivr.net/gh/bee-san/michi@fb82e58511933d518249e0e1a54406e5826159f5/readme/app-other.webp" width="158" alt="Anything else: add it by hand, or with the API."></a>
 </p>
 
 If two of them saw the same minute, it counts once. [What each app sends, and how to connect it](docs/INGEST.md#what-each-app-sends).
