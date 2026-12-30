@@ -2,6 +2,26 @@
 
 How Michi gets the data of each app, and what its numbers mean. [API.md](API.md) has the calls, [SCHEMA.md](SCHEMA.md) the tables.
 
+## What each app sends
+
+| App | What Michi gets | How |
+|---|---|---|
+| [Anki](https://apps.ankiweb.net) | Reviews, the time they took, known cards, the words and kanji on cards | Michi reads a copy of the collection every 15 minutes. It never writes to it |
+| [GameSentenceMiner](https://github.com/bpwhelan/GameSentenceMiner) | Lines with their text, time and game, cards made, covers | Upload its file in Settings |
+| [LearnFromGames](https://github.com/bee-san/LearnFromGames) | Lines with their time and game, cards made. The text only if you switch that on there | By itself, once Michi's address is in its settings |
+| LearnFromGames Desktop (not released yet) | Lines with their text, time and game, cards made | By itself, the same way |
+| [Telly](https://github.com/bee-san/telly) | Episodes, how long they played, characters in the subtitles, cards made | By itself, the same way |
+| [Gromit Reader](https://github.com/bee-san/gromit-reader) | Pages, the time on each, characters, the title | Upload its file in Settings |
+| Tidepool (not released yet) | Time by activity from the windows on a PC, with their titles | By itself, the same way |
+
+You can also add time by hand, run a timer, or use the [API](API.md):
+
+```sh
+curl localhost:27800/api/v1/entries -d '{"activity": "reading", "title": "こころ", "minutes": 25}'
+```
+
+### How it gets here
+
 | Source | How its data gets here |
 |---|---|
 | [Anki](#anki) | Read from its collection, every 15 minutes, once Michi knows [where that is](#where-it-is) |

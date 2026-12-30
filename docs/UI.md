@@ -6,6 +6,28 @@ From [GameSentenceMiner](https://github.com/bpwhelan/GameSentenceMiner) (GSM) co
 
 All pages are in one style: panels on a grey ground, and blue for your time. **The page of a title wears the colours of its cover**, with the same panels.
 
+## What they look like
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/today-dark.png">
+  <img src="pictures/today-light.png" alt="The page Today: a game with its cover and numbers, 2 h 15 min with the goal of 2 h reached, the time by activity, and this week day by day.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/shelf-dark.png">
+  <img src="pictures/shelf-light.png" alt="The page Shelf: twelve covers with the time spent on each, and which are finished.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/charts-dark.png">
+  <img src="pictures/charts-light.png" alt="The page Charts for December: the time of each day by title.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/kanji-dark.png">
+  <img src="pictures/kanji-light.png" alt="Every kanji by JLPT level, coloured by how well it is known.">
+</picture>
+
 ## How they work
 
 - One HTML file for every page (`src/web/index.html`), and scripts that call [the API](API.md) like any device. What a page shows, a device can ask for too.

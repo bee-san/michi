@@ -144,7 +144,7 @@ curl "$MICHI/api/v1/entries" \
 | 405 | The address doesn't take this method. The `Allow` header lists what it takes |
 | 409 | It doesn't go with what is there: a second timer, a name that is taken, a change to a deleted entry |
 | 413 | The body is over 1 MB, the file over 50 MB, or the picture over 10 MB |
-| 421 | The request was for another host name. See `MICHI_HOST` in the README |
+| 421 | The request was for another host name. See [`MICHI_HOST`](COMMANDS.md#variables) |
 | 500 | Something broke in Michi. The reason is in its log |
 | 501 | This source can't be read yet |
 | 502 | Another site didn't answer. Nothing was changed |

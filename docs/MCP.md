@@ -9,6 +9,41 @@ Michi has an [MCP](https://modelcontextprotocol.io) server, so that a bot can an
 | Who may call | A bot with a token: `Authorization: Bearer michi_…`. The API does without one, this doesn't: a token says which bot is asking, and whether it may only read |
 | Code | `src/mcp.rs` and `src/mcp/`. The names and descriptions a model sees are in `src/mcp/list.rs` |
 
+## Set it up
+
+These steps are written for an AI that can run commands on the machine, but they work for a person too.
+
+**Michi has no login, so it must stay on this machine.** Don't change `MICHI_BIND`, forward a port or open a tunnel. If somebody wants it on their phone, [DEPLOY.md](DEPLOY.md#who-can-reach-it) has the safe ways.
+
+1. **See if Michi is running.** If this answers with `"status":"ok"`, go to step 3:
+
+   ```sh
+   curl -s http://127.0.0.1:27800/health
+   ```
+
+   If Michi runs on another machine, make the token there, and use its address in step 3.
+
+2. **Install and start it.** This needs [Rust](https://rustup.rs), a C compiler and Git, and takes a few minutes. Let it finish:
+
+   ```sh
+   cargo install --locked --git https://github.com/bee-san/michi
+   setsid nohup michi serve > michi.log 2>&1 < /dev/null &
+   ```
+
+   Michi now runs until the machine restarts. [As a service](DEPLOY.md#as-a-service-on-linux), it starts by itself.
+
+3. **Make a token and connect.** Do both in one command, so that the token isn't shown. The name says which bot it is. For Claude Code:
+
+   ```sh
+   claude mcp add --scope user --transport http michi http://127.0.0.1:27800/mcp --header "Authorization: Bearer $(michi token add "Claude Code")" > /dev/null
+   ```
+
+   Other clients: [Hermes](#connect-hermes), or [anything that takes a header or a JSON file](#connect-another-client).
+
+4. **Check it.** `claude mcp get michi` prints the token, so use `claude mcp list`. It should say that `michi` is connected. The tools are there in the next session.
+
+5. **Tell the person** to open <http://localhost:27800>, set their time zone and a goal, and connect their apps in Settings. Tell them too that Michi has no login, and that to find covers it sends the names of titles to Jiten, VNDB, TVmaze and Open Library. Settings › Covers and Facts switches that off.
+
 ## The tools
 
 | Tool | For | Changes |
@@ -94,7 +129,7 @@ michi token add --read-only "Dashboard bot"
 michi token revoke "Study bot"
 ```
 
-A token with `--read-only` sees only the five tools that read. Anything else is refused, here and in the API. It protects against a bot's mistakes and is no lock: a bot that can run commands on a machine that reaches Michi can call the API without a token.
+A token with `--read-only` sees only the six tools that read. Anything else is refused, here and in the API. It protects against a bot's mistakes and is no lock: a bot that can run commands on a machine that reaches Michi can call the API without a token.
 
 ## Connect Hermes
 
@@ -116,7 +151,7 @@ hermes mcp test michi
 Any client that can send a header with streamable HTTP works, on a device that can reach Michi. For Claude Code:
 
 ```sh
-claude mcp add --transport http michi http://127.0.0.1:27800/mcp --header "Authorization: Bearer $TOKEN"
+claude mcp add --scope user --transport http michi http://127.0.0.1:27800/mcp --header "Authorization: Bearer $TOKEN"
 ```
 
 For clients with a JSON file:
