@@ -37,7 +37,7 @@ pub use words::{Level, Shown, known_kanji, levels, note_types};
 
 /// Raise this when the numbers are worked out in another way, so that the next
 /// look reads the collection again, also if it hasn't changed.
-const RULES: u32 = 6;
+const RULES: u32 = 7;
 
 /// From this share of the cards they had studied on, setting cards back to new
 /// is worth a mark in a chart: without one, the fall looks like a mistake.

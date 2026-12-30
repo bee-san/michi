@@ -136,7 +136,7 @@ Time counts only through `entries`, so the reviews also go in there, as **sittin
 | `new`, `learning`, `young`, `mature` | Where each card stood at the end of a day, from the intervals in the review history. Mature is 21 days or more. Today's row is from the cards as they are now |
 | `suspended` | From `anki_counts`, so only since Michi reads the collection |
 | Cards that come back | The due dates, counted from the day the collection was made. A buried card comes back tomorrow at the earliest |
-| Mined cards | Cards of notes made one at a time, by the day of the note: with less than a second to the next one, a note came with a deck or from a script. Notes from before the first review aren't in it |
+| Mined cards | Cards of notes made one at a time, by the day of the note: with less than a second to the next one, a note came with a deck or from a script. Notes with the tag `yomine` count however fast they were made, since Yomine mines in batches. Notes from before the first review aren't in it |
 
 **Two numbers are called retention, and both stay.** `retention` in `anki_days` is the older one: Good and Easy, of all answers. It is lower, and nothing about it has changed. The one on the page and in `/stats/anki` is Anki's.
 

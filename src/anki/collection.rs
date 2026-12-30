@@ -1,13 +1,13 @@
 //! What Michi takes from an Anki collection (schema 18, Anki 26.11).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use anyhow::Context;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 
-use super::cards::{Kind, Step, title_in};
+use super::cards::{Kind, Step, mined_in_batches, title_in};
 use super::fields::{NoteType, guess, word_in};
 use super::history::{Answer, Reset};
 
@@ -58,6 +58,8 @@ pub struct Collection {
     pub decks: Vec<Deck>,
     /// Every note by its ID, with the game or show in its tags.
     pub notes: HashMap<i64, Option<(Kind, String)>>,
+    /// Notes that an app mined many at a time, by its tag.
+    pub in_batches: HashSet<i64>,
     /// The word of a note, if it has one that is short enough.
     pub words: HashMap<i64, String>,
     /// The type of each note.
@@ -201,7 +203,11 @@ fn read_notes(conn: &Connection, collection: &mut Collection) -> rusqlite::Resul
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
         let (id, kind) = (row.get(0)?, row.get(2)?);
-        collection.notes.insert(id, title_in(row.get_ref(1)?.as_str()?));
+        let tags = row.get_ref(1)?.as_str()?;
+        collection.notes.insert(id, title_in(tags));
+        if mined_in_batches(tags) {
+            collection.in_batches.insert(id);
+        }
         collection.kinds.insert(id, kind);
         // Without its type, the first field is the likeliest.
         let Some(place) = places.get(&kind).copied().unwrap_or(Some(0)) else { continue };

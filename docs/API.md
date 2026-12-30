@@ -2047,7 +2047,7 @@ curl "$MICHI/api/v1/anki/cards"
 | `cards` | All cards in the decks that count, by where they stand. `null` if the collection hasn't been read yet |
 | `decks` | Each deck with cards, without those that are left out. A deck inside another one has its own cards only |
 | `titles` | From the tags that GameSentenceMiner, LearnFromGames and Telly put on a card. `title_id`, `activity_id` and `cover` are those of the title in the log, or `null` if none or several fit. Cards without such a tag are in no title |
-| `mined` | Cards made one at a time, by the month they were made, and what has become of them: `known`, `studied` but not known, `new` (not studied yet) and `suspended`. A deck that was imported isn't in here |
+| `mined` | Cards made one at a time or by Yomine, by the month they were made, and what has become of them: `known`, `studied` but not known, `new` (not studied yet) and `suspended`. A deck that was imported isn't in here |
 
 ## Titles
 
